@@ -7,7 +7,7 @@ import { Button } from '../components/ui/button'
 import { Card, Input, Skeleton } from '../components/ui/misc'
 import { BacktestPanel } from '../features/plan/BacktestPanel'
 import { downloadPlanWorkbook } from '../features/plan/planExport'
-import { DEFAULT_PARAMS, MAX_PER_DAY, approvalState, generatePlan, type Grade, type PlanDoctor, type PlanInputs, type PlanParams, type PlanRow, type PlanSummary, type ValidationResult } from '../features/plan/planner'
+import { DEFAULT_PARAMS, MAX_PER_DAY, approvalState, generatePlan, planKpi, type Grade, type PlanDoctor, type PlanInputs, type PlanParams, type PlanRow, type PlanSummary, type ValidationResult } from '../features/plan/planner'
 import { useAsync } from '../features/dashboard/useAsync'
 import {
   addPlanRequest, approvePlan, deletePlanRequest, fetchPlanInputs, fetchPlanReps, fetchPlanRequests, fetchSavedPlan, savePlan,
@@ -162,6 +162,7 @@ function WarningCards({ s, params, rows, doctors }: { s: PlanSummary; params: Pl
         {!s.cov15.ok && <ul className="mt-1 list-disc pl-4">{(s.cov15Why.length > 0 ? s.cov15Why : ['not enough early capacity']).map((w) => <li key={w}>{w}</li>)}</ul>}
       </Warn>
       <Warn tone={s.pcf.ok ? 'green' : 'red'} title={`Expected PCF: ${(s.pcf.pct * 100).toFixed(1)}%`}>Required {Math.round(params.minPcf * 100)}% at least.</Warn>
+      {(() => { const k = planKpi(s); return <Warn tone={k.score >= 0.9 ? 'green' : 'yellow'} title={`Plan KPI score: ${(k.score * 100).toFixed(1)}%`}>Call Rate 15% x {(k.callRatePct * 100).toFixed(0)}% ({k.callRate.toFixed(1)} visits a day / target {s.target}) + Coverage 35% x {(k.coverage * 100).toFixed(1)}% + PCF 50% x {(k.pcf * 100).toFixed(1)}%. Shown only: it does not change the steps or the approval.</Warn> })()}
       {s.noGps.length > 0 && <Warn tone="yellow" title={`${s.noGps.length} doctor${s.noGps.length === 1 ? '' : 's'} without GPS`}>{names(s.noGps)}</Warn>}
       {s.noTime.length > 0 && <Warn tone="yellow" title={`${s.noTime.length} doctor${s.noTime.length === 1 ? '' : 's'} without a known usual time`}>{names(s.noTime, 8)}</Warn>}
       {s.twoBrickDays.length > 0 && <Warn tone="yellow" title={`${s.twoBrickDays.length} day${s.twoBrickDays.length === 1 ? '' : 's'} with a second brick`}>{s.twoBrickDays.slice(0, 8).map((d) => `${d.day}: ${d.a} + ${d.b} (${d.why})`).join('; ')}{s.twoBrickDays.length > 8 ? ' …' : ''}</Warn>}

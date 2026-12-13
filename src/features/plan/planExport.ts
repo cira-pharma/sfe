@@ -1,5 +1,5 @@
 import { patchSheetXml } from '../daily/dailyExport'
-import type { PlanDoctor, PlanRow, PlanSummary } from './planner'
+import { planKpi, type PlanDoctor, type PlanRow, type PlanSummary } from './planner'
 
 const GREEN = '1B5E42'
 const STRIP = 'C5E0B3'
@@ -82,6 +82,7 @@ export async function downloadPlanWorkbook(book: PlanBook, logoUrl: string): Pro
     const rows: (string | number)[][] = [
       ['Targets', s.targetsMet ? `MET at step ${s.step}${s.dSub ?? ''} (A strict history, B softer history, C last resort, D bends the rules in order)` : s.notReachable ? `${s.notReachable.impossible ? s.notReachable.impossible.message : 'NOT REACHED WITH THE CURRENT RULES'} - best plan found, step ${s.step ?? '-'}${s.dSub ?? ''}` : '-'],
       ...(s.notReachable ? [['Available capacity (12 x open days)', s.notReachable.capacity], [`Required (90% x ${s.notReachable.targetVisits} target visits)`, s.notReachable.requiredVisits], ['Capacity is enough', s.notReachable.capacityEnough ? 'yes - the rules block it' : 'no'], ['Best PCF / Coverage by day 15 achievable', `${(s.notReachable.bestPcf * 100).toFixed(1)}% / ${(s.notReachable.bestCov15 * 100).toFixed(1)}% (${s.notReachable.requiredCov15} doctors needed by day 15)`], ...s.notReachable.reasons.map((x) => ['Reason', x])] : []),
+      ['Plan KPI score (Call Rate 15% / Coverage 35% / PCF 50%)', (() => { const k = planKpi(s); return `${(k.score * 100).toFixed(1)}% = Call Rate ${k.callRate.toFixed(1)} a day (${(k.callRatePct * 100).toFixed(0)}% of target ${s.target}) / Coverage ${(k.coverage * 100).toFixed(1)}% / PCF ${(k.pcf * 100).toFixed(1)}%` })()],
       ['End of month: PCF / Coverage', `${(s.pcf.pct * 100).toFixed(1)}% / ${(s.covEnd.pct * 100).toFixed(1)}% (Coverage by day 15: ${(s.cov15.pct * 100).toFixed(1)}%)`],
       ['Days with 1 / 2 / 3+ Bricks', s.brickDays ? `${s.brickDays.one} / ${s.brickDays.two} / ${s.brickDays.threePlus}` : '-'], ['Brick changes / average km between blocks', `${s.brickChanges ?? 0} / ${(s.avgBlockKm ?? 0).toFixed(1)}`], ['Visits with a reduced gap', s.gapReducedVisits ?? 0],
       ['Grades A / B / C', `${gt.A} (${gp(gt.A)}) / ${gt.B} (${gp(gt.B)}) / ${gt.C} (${gp(gt.C)})`],

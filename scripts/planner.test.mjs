@@ -494,3 +494,4 @@ t('summary: days with 1, 2 and 3+ Bricks add up, Brick changes and the km betwee
 })
 
 console.log(`${n} tests passed`)
+console.log('ok - plan KPI score weights', (() => { const k = pl.planKpi({ plannedVisits: 180, openDays: 20, target: 9, covEnd: { pct: 0.9 }, pcf: { pct: 0.8 } }); assert.equal(k.callRate, 9); assert.equal(k.callRatePct, 1); assert.ok(Math.abs(k.score - (0.15 + 0.35 * 0.9 + 0.5 * 0.8)) < 1e-9); return '' })())

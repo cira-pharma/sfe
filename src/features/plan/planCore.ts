@@ -261,3 +261,14 @@ export function doctorOwnDows(dowN: number[] | null | undefined, nHist: number, 
   const strict = [1, 2, 3, 4, 5, 6, 7].filter((k) => (dn[k] ?? 0) >= minVisits)
   return nHist >= 3 && strict.length > 0 ? strict : seen
 }
+
+/** Weights of the plan KPI score: Call Rate 15%, Coverage 35%, PCF 50%. */
+export const KPI_WEIGHTS = { callRate: 0.15, coverage: 0.35, pcf: 0.5 } as const
+
+/** Call Rate = planned visits / open working days; against the daily target it gives the % used in the score (capped at 100%). Coverage = end of month. */
+export function planKpi(s: { plannedVisits: number; openDays: number; target: number; covEnd: { pct: number }; pcf: { pct: number } }): { callRate: number; callRatePct: number; coverage: number; pcf: number; score: number } {
+  const callRate = s.openDays > 0 ? s.plannedVisits / s.openDays : 0
+  const callRatePct = s.target > 0 ? Math.min(1, callRate / s.target) : 0
+  const score = KPI_WEIGHTS.callRate * callRatePct + KPI_WEIGHTS.coverage * s.covEnd.pct + KPI_WEIGHTS.pcf * s.pcf.pct
+  return { callRate, callRatePct, coverage: s.covEnd.pct, pcf: s.pcf.pct, score }
+}
