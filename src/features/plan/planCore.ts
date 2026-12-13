@@ -93,7 +93,7 @@ export interface PlanParams {
 export const DEFAULT_PARAMS: PlanParams = {
   coverageDay: 15, minCoverage: 0.9, minPcf: 0.9,
   maxDay: MAX_PER_DAY, minDay: 6,
-  maxBricksPerDay: 3, maxBricksStepD: 4, minSecondBrickDoctors: 3,
+  maxBricksPerDay: 3, maxBricksStepD: 3, minSecondBrickDoctors: 3,
   visitMinutes: 15, speedKmh: 25, detourFactor: 1.35, gapMin: 15, gapMax: 25,
   minHistoryShare: 0.5, minGpsShare: 0.7, minOwnVisits: 30,
   maxWaitMin: 45, earlyToleranceMin: 20, windowGapMaxMin: 90,
@@ -252,3 +252,12 @@ export const dayNum = (iso: string): number => Math.round(Date.parse(`${iso}T00:
 
 /** One real PM visit of the rep (plan_actuals). */
 export interface ActualVisit { day: string; doctor_id: number; visit_time: string | null; by_rep?: number | null }
+
+/** v8: the weekdays a doctor may be planned on = his own history only: weekdays with `minVisits`+ of his visits (when he has 3+ visits in all), else any weekday he was visited on; none when he has no visits. */
+export function doctorOwnDows(dowN: number[] | null | undefined, nHist: number, minVisits: number): number[] {
+  const dn = dowN ?? []
+  const seen = [1, 2, 3, 4, 5, 6, 7].filter((k) => (dn[k] ?? 0) > 0)
+  if (nHist <= 0 || seen.length === 0) return []
+  const strict = [1, 2, 3, 4, 5, 6, 7].filter((k) => (dn[k] ?? 0) >= minVisits)
+  return nHist >= 3 && strict.length > 0 ? strict : seen
+}

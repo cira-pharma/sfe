@@ -22,7 +22,7 @@
  * The calendar is built date by date: restricted Bricks (those whose history allows the date's weekday) first, by pressure; free Bricks fill the rest.
  */
 import {
-  brickOf, clamp, dayNum, DEFAULT_PARAMS, estKm, fromMin, gapDaysFor, hasGps, haversineKm, isoDow, pairAllowed, pairLookup, pairWhy, routeKm, toMin,
+  brickOf, clamp, dayNum, DEFAULT_PARAMS, doctorOwnDows, estKm, fromMin, gapDaysFor, hasGps, haversineKm, isoDow, pairAllowed, pairLookup, pairWhy, routeKm, toMin,
   WEEKDAY, type ActualVisit, type Grade, type HistoryInfo, type PlanDoctor, type PlanInputs, type PlanMode, type PlanParams, type PlanResult, type PlanRow, type PlanSummary, type Step,
 } from './planCore.ts'
 import { allowedDays, brickHours, brickKind, buildBrickTemplates, comboDays, comboSets, pctOf, pickHistory, templateSummary, type BrickTpl } from './templates.ts'
@@ -255,11 +255,10 @@ function buildPlan(inputs: PlanInputs, rawInputs: PlanInputs, mode: PlanMode, mo
   // step D keeps the rules of step C and bends the rest in order: D1 up to 4 Bricks, D2 a shorter gap between visits, D3 every open day up to 12 visits
   const step: 'A' | 'B' | 'C' = stepIn === 'D' ? 'C' : stepIn
   const dSub = stepIn === 'D' ? ctx.dSub : 0
-  const maxB = mode === 'geography' ? 1 : stepIn === 'D' ? p.maxBricksStepD : p.maxBricksPerDay
+  const maxB = mode === 'geography' ? 1 : Math.min(3, stepIn === 'D' ? p.maxBricksStepD : p.maxBricksPerDay)
   const topUpB = Math.min(maxB, stepIn === 'A' || stepIn === 'B' ? 2 : stepIn === 'C' ? 3 : 4)
   const gapRed = dSub >= 2
   const fill12 = dSub >= 3
-  const relaxB = stepIn === 'D'
   const combos = ctx.combos
   const T0b = inputs.daily_target
   const targetMissing = T0b === null || !(T0b > 0)
@@ -309,13 +308,12 @@ function buildPlan(inputs: PlanInputs, rawInputs: PlanInputs, mode: PlanMode, mo
     brickDows.set(b, k === 'restricted' ? allowedDays(tpl.get(b), minDates) : null)
   }
   const docDows = new Map<number, number[] | null>()
+  // v8: a doctor is only ever placed on a weekday of his OWN history (in every step): a weekday with 2+ of his visits (3+ visits in all), else any weekday he was visited on.
+  // Never widened to the weekdays of his Brick; a doctor with no visits in the history has no weekday, so he is reported and not placed.
   for (const pr of plist) {
     let set: number[] | null = null
-    if (step === 'A' && !pr.free && pr.n > 0) {
-      const strict = [1, 2, 3, 4, 5, 6, 7].filter((k) => pr.dowN[k] >= p.minDoctorVisits)
-      set = pr.n >= 3 && strict.length > 0 ? strict : pr.seen
-      const bd = brickDows.get(pr.brick) ?? null
-      if (bd) { const inter = set.filter((k) => bd.includes(k)); set = inter.length > 0 ? inter : bd }
+    if (mode === 'history') {
+      set = doctorOwnDows(pr.dowN, pr.n, p.minDoctorVisits)
     }
     docDows.set(pr.id, set)
   }
@@ -467,7 +465,6 @@ function buildPlan(inputs: PlanInputs, rawInputs: PlanInputs, mode: PlanMode, mo
     const have = blocks.map((x) => x.brick)
     const total = blocks.reduce((a, x) => a + x.docs.length, 0)
     const free = [...pool.keys()].filter((b2) => !have.includes(b2) && repeatOk(b2, di).ok)
-    const nearest = free.length > 0 ? [...free].sort((x, y) => centDist(have, x) - centDist(have, y) || x.localeCompare(y))[0] : null
     const opts: { b: string; list: Prof[]; rank: number; why: string }[] = []
     for (const b2 of free) {
       const l2 = pool.get(b2) as Prof[]
@@ -479,13 +476,8 @@ function buildPlan(inputs: PlanInputs, rawInputs: PlanInputs, mode: PlanMode, mo
           if (same.length >= p.minSecondBrickDoctors) opts.push({ b: b2, list: same, rank: 1, why: `his doctors were visited on a ${WEEKDAY[dow]} before` })
         }
       } else {
-        const days = comboDays(combos, [...have, b2])
-        if (days >= 2) opts.push({ b: b2, list: l2, rank: 0, why: `combination seen ${days} days before` })
-        else {
-          const own = l2.filter((x) => (x.dowN[dow] ?? 0) >= (relaxB ? 1 : 2))
-          if (own.length >= p.minSecondBrickDoctors) opts.push({ b: b2, list: own, rank: 1, why: "doctors' own weekday history" })
-          else if (relaxB && b2 === nearest) opts.push({ b: b2, list: l2, rank: 2, why: 'nearest Brick by GPS (step D)' })
-        }
+        const days = source === 'own' ? comboDays(combos, [...have, b2]) : 0
+        if (days >= 1) opts.push({ b: b2, list: l2, rank: 0, why: `he worked this combination ${days} day${days === 1 ? '' : 's'} before` })
       }
     }
     const scored: { o: (typeof opts)[number]; docs: Prof[]; done: boolean; dist: number }[] = []
@@ -783,7 +775,7 @@ function buildPlan(inputs: PlanInputs, rawInputs: PlanInputs, mode: PlanMode, mo
   if (waits.length > 0) warnings.push(`${waits.length} visit${waits.length === 1 ? '' : 's'} would wait more than the allowed time for the doctor's usual hours (20 minutes, or 45 when he is certain to be present that day).`)
   if (repeats.length > 0) warnings.push(`${repeats.length} same-Brick repeat${repeats.length === 1 ? '' : 's'} on consecutive days: ${repeats.map((r) => `${r.day} ${r.why}`).join('; ')}.`)
   if (stepIn === 'D') warnings.push(`Step D${dSub}: steps A, B and C did not reach PCF and Coverage of ${Math.round(p.minPcf * 100)}% by the end of the month, so the rules were bent in order: up to ${maxB} Bricks a day${gapRed ? ', the gap between visits of a doctor reduced to 7 / 5 / 4 days (visits marked Gap reduced)' : ''}${fill12 ? ', every open day filled up to 12 visits (the day-15 coverage goal dropped)' : ''}.${gapReducedVisits > 0 ? ` ${gapReducedVisits} visit${gapReducedVisits === 1 ? '' : 's'} with a reduced gap.` : ''}`)
-  else if (step !== 'A') warnings.push(`Step ${step}: ${step === 'B' ? 'weekdays seen once count, doctors may use any weekday of their Brick, windows are P5-P95, Brick repeats need 5% in the history (step A did not reach both targets)' : 'any Brick on any weekday, doctors without time data placed by Brick and distance, up to 6 same-Brick days in a row, the day may end later (steps A and B did not reach both targets)'}.`)
+  else if (step !== 'A') warnings.push(`Step ${step}: ${step === 'B' ? 'Brick weekdays seen once count, windows are P5-P95 (a doctor is still only planned on weekdays of his own history), Brick repeats need 5% in the history (step A did not reach both targets)' : 'any Brick on any weekday (a doctor still only on weekdays of his own history), up to 6 same-Brick days in a row, the day may end later (steps A and B did not reach both targets)'}.`)
 
   const ts = templateSummary(tpl, p, minDates)
   const summary: PlanSummary = {
@@ -810,7 +802,7 @@ function buildPlan(inputs: PlanInputs, rawInputs: PlanInputs, mode: PlanMode, mo
     dayReasons,
   }
   const flat: PlanInputs = { ...inputs, history: ctx.hist, window: { start: SAN_A, end: SAN_Z } }
-  const validation = validatePlan(flat, rows, { ...p, maxBricksPerDay: maxB }, underMin.map((d) => d.day), { relaxWeekdays: true, gapReduced: gapRed, stepD: stepIn === 'D' })
+  const validation = validatePlan(flat, rows, { ...p, maxBricksPerDay: maxB }, underMin.map((d) => d.day), { relaxWeekdays: false, ownDays: mode === 'history', gapReduced: gapRed, stepD: stepIn === 'D' })
   return { rows, summary, params: p, validation }
 }
 

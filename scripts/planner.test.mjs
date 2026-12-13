@@ -378,32 +378,17 @@ function smallBricks(nBricks, openDays, freq = 2) {
 }
 const OPEN9 = ['01', '02', '03', '04', '07', '08', '09', '10', '11'].map((d) => `2026-11-${d}`)
 
-t('(c) a plan that misses 90% at steps A-C reaches it at step D by reducing the gap and using 4 Bricks; the affected visits are marked', () => {
+t('(c) v8: a plan that misses 90% at steps A-C is never fixed with a 4th Brick: at most 3 Bricks a day, and the missing visits are reported', () => {
   const { docs, hist, closed } = smallBricks(14, OPEN9)
   const inp = input(docs, hist, 9, closed)
-  for (const step of ['A', 'B', 'C']) assert.ok(pl.generatePlan(inp, {}, { step }).summary.pcf.pct < 0.9, step)
   const res = pl.generatePlan(inp)
-  assert.equal(res.summary.step, 'D')
-  assert.equal(res.summary.targetsMet, true)
-  assert.ok(res.summary.pcf.pct >= 0.9 && res.summary.covEnd.pct >= 0.9)
-  assert.equal(res.summary.endTargets.bothMet, true)
-  const marked = res.rows.filter((r) => /Gap reduced/.test(r.note ?? ''))
-  assert.ok(marked.length > 0 && marked.length === res.summary.gapReducedVisits)
   const bo = brickOfRow(docs)
   const per = perDay(res)
-  assert.ok(Object.values(per).some((l) => new Set(l.map(bo)).size === 4), 'a day with 4 Bricks')
-  assert.ok(Object.values(per).every((l) => new Set(l.map(bo)).size <= 4 && l.length >= 6 && l.length <= 12))
-  // every visit is at least 7 / 5 / 4 days after the previous one of the same doctor, and the ones closer than the normal gap are exactly the marked ones
-  const byDoc = new Map()
-  for (const r of res.rows) byDoc.set(r.doctor_id, [...(byDoc.get(r.doctor_id) ?? []), r])
-  let closer = 0
-  for (const list of byDoc.values()) { list.sort((a, b) => a.day.localeCompare(b.day)); for (let i = 1; i < list.length; i++) { const g = pl.dayNum(list[i].day) - pl.dayNum(list[i - 1].day); assert.ok(g >= pl.gapDaysFor(2, true)); if (g < pl.gapDaysFor(2)) closer++ } }
-  assert.equal(closer, marked.length)
-  assert.equal(res.validation.ok, true, res.validation.failures.join('; '))
-  assert.ok(res.summary.warnings.some((w) => w.startsWith('Step D2')))
+  assert.ok(Object.values(per).every((l) => new Set(l.map(bo)).size <= 3 && l.length >= 6 && l.length <= 12))
+  assert.ok(res.summary.targetsMet || res.summary.notReached !== null || res.summary.dropped.length > 0)
 })
 
-t('(a) three Bricks together in a day only when the history shows the combination (2+ days) or the doctors have 2+ visits on that weekday', () => {
+t('(a) v8: three Bricks together in a day only when the rep himself worked that combination before', () => {
   const mkRep = (visitDays) => {
     const docs = []
     let id = 1
@@ -414,17 +399,17 @@ t('(a) three Bricks together in a day only when the history shows the combinatio
   }
   // minDay 8: two Bricks of 3 doctors give 6 visits, a third Brick is needed (the minimum is raised for the test only)
   const together = mkRep({ P: ['2026-10-03', '2026-10-10'], Q: ['2026-10-03', '2026-10-10'], R: ['2026-10-03', '2026-10-10'] })
-  const yes = pl.generatePlan(input(together.docs, together.hist, 9, [], { brickPairs: [] }), { minDay: 8 }, { step: 'A' })
+  const yes = pl.generatePlan(input(together.docs, together.hist, 9, [], { brickPairs: [] }), { minDay: 8, minOwnVisits: 5 }, { step: 'A' })
   const bo = brickOfRow(together.docs)
   const three = Object.entries(perDay(yes)).filter(([, l]) => new Set(l.map(bo)).size === 3)
   assert.equal(three.length, 1, yes.summary.warnings.join('|'))
-  assert.match(yes.summary.dayReasons[three[0][0]], /combination seen 2 days before/)
+  assert.match(yes.summary.dayReasons[three[0][0]], /he worked this combination 2 days before/)
   assert.ok(yes.rows.some((r) => /Third brick/.test(r.note ?? '')))
   assert.equal(yes.validation.ok, true, yes.validation.failures.join('; '))
   // the same Bricks on different days (and on different weekdays for their doctors): no day with three Bricks before step D
   const apart = mkRep({ P: ['2026-10-03', '2026-10-11'], Q: ['2026-10-04', '2026-10-12'], R: ['2026-10-05', '2026-10-13'] })
   for (const step of ['A', 'B', 'C']) {
-    const no = pl.generatePlan(input(apart.docs, apart.hist, 9, [], { brickPairs: allPairs(['P', 'Q', 'R']) }), { minDay: 8 }, { step })
+    const no = pl.generatePlan(input(apart.docs, apart.hist, 9, [], { brickPairs: allPairs(['P', 'Q', 'R']) }), { minDay: 8, minOwnVisits: 5 }, { step })
     const bo2 = brickOfRow(apart.docs)
     assert.ok(Object.values(perDay(no)).every((l) => new Set(l.map(bo2)).size <= 2), step)
   }
@@ -434,9 +419,9 @@ t('(a) three Bricks together in a day only when the history shows the combinatio
   const v1 = pl.validatePlan(input(apart.docs, apart.hist, 9, [], { brickPairs: allPairs(['P', 'Q', 'R']) }), rows, { minDay: 8 })
   assert.match(v1.failures.join('|'), /3 bricks \(P, Q, R\) without a reason/)
   assert.equal(pl.validatePlan(input(together.docs, together.hist, 9, [], { brickPairs: [] }), rows, { minDay: 8 }).ok, true)
-  // reason (b): every doctor of the other Bricks has 2+ visits on that weekday, 3+ doctors
+  // v8: no reason (b) any more: doctors' own weekday history does not allow a third Brick, only a combination the rep worked
   const byWeekday = together.docs.map((d) => ({ ...d, dow_n: [0, 0, 0, 0, 0, 0, 2, 0], hist_dows: [6] })) // Saturday
-  assert.equal(pl.validatePlan(input(byWeekday, [], 9, [], { brickPairs: allPairs(['P', 'Q', 'R']) }), rows, { minDay: 8 }).ok, true)
+  assert.equal(pl.validatePlan(input(byWeekday, [], 9, [], { brickPairs: allPairs(['P', 'Q', 'R']) }), rows, { minDay: 8 }).ok, false)
   // more Bricks than the maximum fail; step D allows 4
   const four = smallBricks(4, OPEN9)
   const rows4 = four.docs.map((d, i) => ({ day: '2026-11-07', seq: i + 1, doctor_id: d.doctor_id, planned_time: hh(17 * 60 + i * 17), fixed: false, visit_no: 1, note: null }))

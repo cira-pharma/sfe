@@ -2,12 +2,12 @@
  * Independent check of a generated plan against every hard rule (6-12 visits a day, closed days, the minimum gap between visits of a doctor, nobody above his visits, at most 3 Bricks (4 in step D) in blocks, each with 3+ doctors, a second Brick only by history, a third only by the combination history or the doctors' own weekdays, the loose 08:00-23:59 bound). It shares nothing with the planner except the input types and tiny
  * helpers, so a bug in the planner cannot hide here. A plan that fails is shown with the list of failures and is never saved as a draft.
  */
-import { brickOf, dayNum, DEFAULT_PARAMS, gapDaysFor, pairAllowed, pairLookup, toMin, type PlanInputs, type PlanParams, type PlanRow, type ValidationResult } from './planCore.ts'
+import { brickOf, dayNum, DEFAULT_PARAMS, doctorOwnDows, gapDaysFor, pairAllowed, pairLookup, toMin, type PlanInputs, type PlanParams, type PlanRow, type ValidationResult } from './planCore.ts'
 import { comboDays, comboSets } from './templates.ts'
 
 const MAX_LISTED = 30
 
-export function validatePlan(inputs: PlanInputs, rows: PlanRow[], over: Partial<PlanParams> = {}, declaredUnderMin: Iterable<string> = [], opts: { relaxWeekdays?: boolean; gapReduced?: boolean; stepD?: boolean } = {}): ValidationResult {
+export function validatePlan(inputs: PlanInputs, rows: PlanRow[], over: Partial<PlanParams> = {}, declaredUnderMin: Iterable<string> = [], opts: { relaxWeekdays?: boolean; ownDays?: boolean; gapReduced?: boolean; stepD?: boolean } = {}): ValidationResult {
   const p: PlanParams = { ...DEFAULT_PARAMS, ...over }
   const fails: string[] = []
   const warns: string[] = []
@@ -74,11 +74,11 @@ export function validatePlan(inputs: PlanInputs, rows: PlanRow[], over: Partial<
         // of each other Brick has 2+ visits on this weekday (step D: 1+) with 3+ such doctors
         const need = opts.stepD ? 1 : 2
         const extraOk = (br: string): boolean => docsOf(br).length >= p.minSecondBrickDoctors && docsOf(br).every((d) => (d?.dow_n?.[dow] ?? 0) >= need)
-        const reasonA = comboDays(combos, distinct) >= 2
-        let reasonB = false
-        for (let i = 0; i < distinct.length && !reasonB; i++) for (let j = i + 1; j < distinct.length && !reasonB; j++) if (pairOk(distinct[i], distinct[j]) && distinct.every((br, k) => k === i || k === j || extraOk(br))) reasonB = true
+        const reasonA = comboDays(combos, distinct) >= 1
+        const reasonB = false
+        void extraOk
         if (!reasonA && !reasonB) {
-          const msg = `${day}: ${distinct.length} bricks (${distinct.join(', ')}) without a reason: they were not visited together on 2+ days before and the doctors of the extra Brick have no visits on this weekday in the history`
+          const msg = `${day}: ${distinct.length} bricks (${distinct.join(', ')}) without a reason: the rep never worked these Bricks together before (a third Brick needs that)`
           if (opts.stepD) warns.push(msg)
           else fails.push(msg)
         }
@@ -103,7 +103,10 @@ export function validatePlan(inputs: PlanInputs, rows: PlanRow[], over: Partial<
   for (const r of rows) {
     const d = docs.get(r.doctor_id)
     const info = dayInfo.get(r.day)
-    if (d && info && d.allowed_dows && !d.allowed_dows.includes(info.isodow)) {
+    const own = opts.ownDays && d ? doctorOwnDows(d.dow_n, d.n_hist ?? 0, p.minDoctorVisits) : null
+    if (d && info && own && !own.includes(info.isodow)) {
+      fails.push(`${d.name}: planned on ${r.day}, a weekday he was never visited on in the history`)
+    } else if (d && info && d.allowed_dows && !d.allowed_dows.includes(info.isodow)) {
       const msg = `${d.name}: planned on ${r.day} but he is only visited on weekday${d.allowed_dows.length === 1 ? '' : 's'} ${d.allowed_dows.join(' and ')} (1 = Monday ... 7 = Sunday)`
       // a weekday restriction is a rule of levels 1-2 only: from level 3 it is relaxed on purpose (the visit is graded C)
       if (opts.relaxWeekdays) warns.push(msg)
