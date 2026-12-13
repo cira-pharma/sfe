@@ -135,9 +135,13 @@ export function rowCells(r: PortalRequest) {
   // "No name" request: the stored account is "عيادة <speciality> <prefix> <name>". Show the hospital / centre as the account and the clinic as the doctor.
   const hospital = add && r.entry_mode === 'clinic' && r.acct_prefix && r.acct_base ? `${r.acct_prefix} ${r.acct_base}` : null
   const clinic = hospital && r.account_name?.endsWith(hospital) ? r.account_name.slice(0, -hospital.length).trim() : null
+  const doctor = add ? (clinic ?? (r.entry_mode === 'clinic' ? r.account_name : r.doctor_name) ?? '—') : r.current_doctor ?? '—'
+  const account = hospital ?? (add ? r.account_name : r.cur_account)
+  const isClinic = (add ? r.account_type : r.cur_account_type) === 'Clinics'
   return {
-    account: hospital ?? (add ? r.account_name : r.cur_account) ?? '—',
-    doctor: add ? (clinic ?? (r.entry_mode === 'clinic' ? r.account_name : r.doctor_name) ?? '—') : r.current_doctor ?? '—',
+    // a private clinic has no account name of its own: it is "عيادة" + the doctor
+    account: account ?? (isClinic && doctor !== '—' ? `عيادة ${doctor}` : '—'),
+    doctor,
     speciality: (add ? r.speciality : r.cur_speciality) ?? '—',
     territory: (add ? r.territory : r.cur_territory) ?? '—',
     brick: (add ? r.brick : r.cur_brick) ?? '—',
