@@ -132,9 +132,12 @@ export function Accordion({ title, sub, right, defaultOpen, children }: { title:
 /** What a row shows: for "add" the request itself, for deactivate / edit the doctor's CURRENT data. */
 export function rowCells(r: PortalRequest) {
   const add = r.kind === 'add'
+  // "No name" request: the stored account is "عيادة <speciality> <prefix> <name>". Show the hospital / centre as the account and the clinic as the doctor.
+  const hospital = add && r.entry_mode === 'clinic' && r.acct_prefix && r.acct_base ? `${r.acct_prefix} ${r.acct_base}` : null
+  const clinic = hospital && r.account_name?.endsWith(hospital) ? r.account_name.slice(0, -hospital.length).trim() : null
   return {
-    account: (add ? r.account_name : r.cur_account) ?? '—',
-    doctor: add ? (r.entry_mode === 'clinic' ? '—' : r.doctor_name ?? '—') : r.current_doctor ?? '—',
+    account: hospital ?? (add ? r.account_name : r.cur_account) ?? '—',
+    doctor: add ? (clinic ?? (r.entry_mode === 'clinic' ? r.account_name : r.doctor_name) ?? '—') : r.current_doctor ?? '—',
     speciality: (add ? r.speciality : r.cur_speciality) ?? '—',
     territory: (add ? r.territory : r.cur_territory) ?? '—',
     brick: (add ? r.brick : r.cur_brick) ?? '—',
