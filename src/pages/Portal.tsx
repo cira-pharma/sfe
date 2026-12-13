@@ -11,7 +11,7 @@ import {
 } from '../features/portal/api'
 import { ACCOUNT_TYPES, GROUP_TYPES, KIND_LABEL, STATUS_LABEL, pinProblem } from '../features/portal/portalLogic'
 import { DoctorActionForm, Field, GroupForm, ItemForm, Modal } from '../features/portal/PortalForms'
-import { Accordion, ItemCard, ManagerActions, RequestTable, StatusCounts } from '../features/portal/RequestList'
+import { Accordion, ItemCard, ManagerActions, RequestTable, StatusCounts, rowCells } from '../features/portal/RequestList'
 import { useAuth } from '../context/AuthContext'
 
 const fail = (x: unknown) => window.alert((x as Error).message)
@@ -323,7 +323,7 @@ function ManagerView() {
 const category = (r: PortalRequest) => (r.kind === 'add' ? (r.account_type ?? 'New account') : KIND_LABEL[r.kind])
 
 /** Same columns, same order as the CRM templates (Addition_Template.xls / Deactivation_Pulpo_Template.xls). */
-function exportSheets(data: ExportRow[]) {
+function exportSheets(data: ExportRow[], byId: Map<number, PortalRequest>) {
   const sheets: { name: string; rows: Record<string, string | number | null>[] }[] = []
   const put = (name: string, row: Record<string, string | number | null>) => {
     const n = name.slice(0, 31)
@@ -335,10 +335,14 @@ function exportSheets(data: ExportRow[]) {
   for (const d of data) {
     if (d.kind === 'add') {
       const phone = String(d.phone ?? '')
+      // same names as the tables: clinic = "عيادة" + doctor, no-name request = hospital as the account and the clinic as the doctor
+      const req = byId.get(Number(d.id))
+      const cells = req ? rowCells(req) : null
+      const dash = (x: string | undefined) => (x && x !== '—' ? x : null)
       put(`Add ${d.account_type} ${d.line}`, {
-        Name: v(d.account_name) ?? v(d.doctor_name), Address: v(d.address), Phone: v(d.phone), Fax: null, Mobile: /^01/.test(phone) ? phone : null,
+        Name: dash(cells?.account) ?? v(d.account_name) ?? v(d.doctor_name), Address: v(d.address), Phone: v(d.phone), Fax: null, Mobile: /^01/.test(phone) ? phone : null,
         Notes: v(d.notes), Territory: v(d.territory), 'Ter. ID': v(d.crm_territory_id), Brick: v(d.brick), 'Brick ID': v(d.crm_brick_id),
-        'Doctor Name': v(d.doctor_name), Specialty: v(d.speciality), 'Specialty ID': v(d.crm_speciality_id), Tel: null, Email: null, '': null,
+        'Doctor Name': dash(cells?.doctor) ?? v(d.doctor_name), Specialty: v(d.speciality), 'Specialty ID': v(d.crm_speciality_id), Tel: null, Email: null, '': null,
         Class: v(d.class), 'Class ID': v(d.crm_class_id) })
     } else if (d.kind === 'deactivate') {
       put(`Deactivate ${d.line}`, {
@@ -395,7 +399,7 @@ function SfeView() {
     if (!list.length) return
     setBusy(true)
     try {
-      const sheets = exportSheets(await exportRows(list))
+      const sheets = exportSheets(await exportRows(list), new Map(all.map((r) => [r.id, r])))
       await downloadXlsxTables(`${name}_${new Date().toISOString().slice(0, 10)}.xlsx`, sheets as never)
     } catch (x) { fail(x) }
     setBusy(false)
