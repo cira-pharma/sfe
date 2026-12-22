@@ -21,9 +21,11 @@ export interface FinishParams {
   loaded: number
   rejectedCount: number
   months: string[]
-  /** Visits only: relink_strict per line, then process_visits_month, per month (the finisher adds Manager Joint Days at the end). */
+  /** Visits only: link_visits per line, CRM IDs for the uncertain ones, then process_visits_month, per month (the finisher adds Manager Joint Days at the end). */
   visits?: {
     relink: (month: string, line: number) => Promise<void>
+    /** Reads the IDs of the visits that are not certain by name (once, after the first linking); link runs again after it. */
+    readIds?: () => Promise<void>
     process: (month: string) => Promise<void>
   }
   onProgress: (p: ProgressInfo) => void
@@ -35,7 +37,7 @@ const defaultRpc = async (name: string, args: Record<string, unknown>) => (await
 
 /**
  * The end of every upload wizard, one request per step (never the old all-in-one finish_upload):
- * finish_upload_nr (records the batch) -> [visits: relink_strict per line per month -> process_visits_month per month]
+ * finish_upload_nr (records the batch) -> [visits: link_visits per line per month -> read CRM IDs -> link_visits again -> process_visits_month per month]
  * -> refresh_month per month -> [visits: refresh_joint_days per month].
  */
 export function makeFinisher(f: FinishParams): Finisher {
@@ -53,10 +55,17 @@ export function makeFinisher(f: FinishParams): Finisher {
   ]
   const visits = f.visits
   if (visits) {
-    for (const m of months) {
-      for (const line of RELINK_LINES) {
-        steps.push({ where: `linking visits ${m.slice(0, 7)} (CIRA ${line})`, phase: 'Linking visits', month: m, run: () => visits.relink(m, line) })
+    const link = () => {
+      for (const m of months) {
+        for (const line of RELINK_LINES) {
+          steps.push({ where: `linking visits ${m.slice(0, 7)} (CIRA ${line})`, phase: 'Linking visits', month: m, run: () => visits.relink(m, line) })
+        }
       }
+    }
+    link()
+    if (visits.readIds) {
+      steps.push({ where: 'reading IDs from the CRM', phase: 'Reading IDs', month: '', run: visits.readIds })
+      link()
     }
     for (const m of months) {
       steps.push({ where: `matching visits for ${m.slice(0, 7)}`, phase: 'Matching visits', month: m, run: () => visits.process(m) })
@@ -80,7 +89,7 @@ export function makeFinisher(f: FinishParams): Finisher {
     run: async () => {
       while (i < steps.length) {
         const s = steps[i]
-        f.onProgress({ done: i, total: steps.length, month: '', phase: s.phase === 'Recording batch' ? s.phase : `Processing ${s.month.slice(0, 7)} — ${s.phase.toLowerCase()}` })
+        f.onProgress({ done: i, total: steps.length, month: '', phase: s.month === '' ? s.phase : `Processing ${s.month.slice(0, 7)} — ${s.phase.toLowerCase()}` })
         await s.run()
         i++
       }

@@ -99,9 +99,9 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
 
       <div className="mt-5 border-t pt-4">
         <h3 className="text-sm font-semibold">Account ID / Doctor ID from the CRM</h3>
-        <p className="mt-1 text-xs text-muted-foreground">Uses the dates above. Reads each visit's detail page (read only) and links the visit by ID, so it no longer depends on names. Load the visits first. Safe to repeat: it continues with what is missing.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Uses the dates above. Reads each visit's detail page (read only) and links the visit by ID. An upload already does this for the visits that are not certain by name; use it for older dates, or when the upload could not reach the CRM. Safe to repeat: it continues with what is missing.</p>
         <div className="mt-3 flex flex-wrap items-center gap-4">
-          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={onlyUnlinked} disabled={idsBusy || busy} onChange={(e) => setOnlyUnlinked(e.target.checked)} /> Only visits that are not linked yet</label>
+          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={onlyUnlinked} disabled={idsBusy || busy} onChange={(e) => setOnlyUnlinked(e.target.checked)} /> Only visits that are not certain by name</label>
           <Button onClick={() => void runIds()} disabled={idsBusy || busy || validRange(from, to) !== null}>{idsBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CloudDownload className="h-4 w-4" aria-hidden />} Fetch IDs</Button>
           {idsBusy && <Button variant="outline" onClick={() => abort.current?.abort()}>Cancel</Button>}
         </div>

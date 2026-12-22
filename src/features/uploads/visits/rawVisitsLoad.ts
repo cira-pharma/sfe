@@ -4,6 +4,7 @@ import { makeFinisher } from '../finish'
 import { sumRelinks, type RelinkResult } from '../relink'
 import { LoadFailure, type LoadOutcome, type ProgressInfo, type RejectedRow } from '../types'
 import { chunkRows } from '../list/listParse'
+import { readCrmIds } from './crmIds'
 import type { VisitsExtra } from './VisitsResultPanel'
 import type { RawVisitRow } from './rawVisitsParse'
 
@@ -34,7 +35,7 @@ async function sendChunk(batch: number, line: number, rows: RawVisitRow[]): Prom
 
 /**
  * start_upload('visits', files) -> clear_visits_range_line (clinic) or clear_pharmacy_visits_range_line (pharmacy)(from, to, line) per distinct line -> load_visits_raw_chunk per file (300 rows)
- * -> finish_upload_nr -> relink_strict (per line) -> process_visits_month -> refresh_month -> refresh_joint_days per month (one request each, retryable).
+ * -> finish_upload_nr -> link_visits (per line) -> CRM IDs of the uncertain visits -> link_visits again -> process_visits_month -> refresh_month -> refresh_joint_days per month (one request each, retryable).
  */
 export async function loadRawVisits(p: RawLoadParams): Promise<LoadOutcome> {
   const total = p.files.reduce((a, f) => a + f.rows.length, 0)
@@ -79,17 +80,31 @@ export async function loadRawVisits(p: RawLoadParams): Promise<LoadOutcome> {
     throw new LoadFailure(e instanceof Error ? e.message : 'Upload failed', batch, where)
   }
   const outcome: LoadOutcome = { batch, total, loaded, rejectedCount, rejected, months: p.months, extra, groupRejected: true, contextLabel: 'File / date / Acc. type / owner' }
+  // The IDs are a CRM read: when it fails the upload still finishes, those visits keep their old link and "Fetch IDs" completes them.
+  let idsNote: string | null = null
+  const readIds = async () => {
+    const from = p.clears.map((c) => c.from).sort()[0]
+    const to = p.clears.map((c) => c.to).sort().slice(-1)[0]
+    if (!from || !to) return
+    try {
+      const r = await readCrmIds(from, to, true, (x) => p.onProgress({ done: x.done, total: x.total, month: '', phase: x.phase }))
+      if (r.failed + r.withoutIds > 0) idsNote = `${(r.failed + r.withoutIds).toLocaleString()} visits: the CRM gave no ID${r.firstError ? ` (${r.firstError})` : ''}.`
+    } catch (e) {
+      idsNote = `Reading IDs from the CRM stopped: ${e instanceof Error ? e.message : 'unknown error'}.`
+    }
+  }
   const fin = makeFinisher({
     batch, total, loaded, rejectedCount, months: p.months, onProgress: p.onProgress,
     visits: {
+      readIds,
       // keyed by line so a retried step overwrites its own result instead of double counting
       relink: async (m, line) => {
-        const r = await rpc<RelinkResult>('relink_strict', { p_month: m, p_line: line, p_apply: true })
+        const r = await rpc<RelinkResult>('link_visits', { p_month: m, p_line: line, p_apply: true })
         ;(relinks[m] ??= {})[line] = r
       },
       process: async (m) => {
         const r = await rpc<ProcessResult>('process_visits_month', { p_month: m })
-        extra[m] = { ...r, relink: sumRelinks(Object.values(relinks[m] ?? {})) }
+        extra[m] = { ...r, relink: sumRelinks(Object.values(relinks[m] ?? {})), idsNote }
       },
     },
   })

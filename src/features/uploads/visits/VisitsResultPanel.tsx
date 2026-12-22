@@ -5,7 +5,7 @@ import { cn } from '../../../lib/utils'
 import type { RelinkSummary } from '../relink'
 import type { LoadOutcome } from '../types'
 
-export type VisitsExtra = Record<string, (ProcessResult & { relink?: RelinkSummary }) | { error: string }>
+export type VisitsExtra = Record<string, (ProcessResult & { relink?: RelinkSummary; idsNote?: string | null }) | { error: string }>
 
 interface Item { label: string; value: number; section?: string }
 
@@ -50,8 +50,11 @@ export default function VisitsResultPanel({ outcome }: { outcome: LoadOutcome; o
             <p className="mt-1 text-xs text-muted-foreground">Unique visits is the company total: a Double visit (rep row + manager row) is counted once.</p>
             {r.relink && (
               <p className="tnum mt-1 text-xs text-muted-foreground">
-                Linking: {r.relink.newlyLinked.toLocaleString()} newly linked, {r.relink.relinked.toLocaleString()} relinked, {r.relink.unlinked.toLocaleString()} unlinked, {r.relink.stillUnlinked.toLocaleString()} still unlinked
+                Linking (whole month): {r.relink.sure.toLocaleString()} certain, {r.relink.byId.toLocaleString()} by CRM ID, {r.relink.needId.toLocaleString()} still need an ID, {r.relink.idNotInList.toLocaleString()} with an ID that is in no uploaded list
               </p>
+            )}
+            {r.relink && r.relink.needId > 0 && (
+              <p className="mt-1 text-xs text-warning">{r.idsNote ? `${r.idsNote} ` : ''}Use “Fetch IDs” in Uploads → Visits to read the missing IDs.</p>
             )}
             <div className="mt-4 grid gap-3 border-t pt-3 sm:grid-cols-2">
               {warns.map((w) => (

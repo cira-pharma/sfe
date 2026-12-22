@@ -88,11 +88,11 @@ export async function fetchUnlinkedCounts(month: string): Promise<Record<Unlinke
 
 /**
  * Re-run the whole visits finish for a month (the List may have changed since the upload):
- * relink_strict per line -> process_visits_month -> refresh_month -> refresh_joint_days.
+ * link_visits per line -> process_visits_month -> refresh_month -> refresh_joint_days.
  */
 export async function rematchMonth(month: string): Promise<ProcessResult & { relink: RelinkSummary }> {
   const relinks: RelinkResult[] = []
-  for (const line of RELINK_LINES) relinks.push(await rpc<RelinkResult>('relink_strict', { p_month: month, p_line: line, p_apply: true }))
+  for (const line of RELINK_LINES) relinks.push(await rpc<RelinkResult>('link_visits', { p_month: month, p_line: line, p_apply: true }))
   const r = await rpc<ProcessResult>('process_visits_month', { p_month: month })
   await rpc('refresh_month', { p_month: month })
   await rpc('refresh_joint_days', { p_month: month })

@@ -96,7 +96,7 @@ export function UnlinkedSection({ month }: { month: string }) {
       {result && (
         <Card className="mb-4 p-4 text-sm" role="status">
           <b>Re-match result:</b>{' '}
-          <span className="tnum">{result.rows.toLocaleString()} rows · {result.unique_visits.toLocaleString()} unique visits · matched {result.matched.toLocaleString()} · not linked {(result.unlinked ?? result.not_in_list).toLocaleString()} · no territory {result.no_territory.toLocaleString()}{result.relink ? ` · linking: ${result.relink.newlyLinked.toLocaleString()} newly linked, ${result.relink.relinked.toLocaleString()} relinked, ${result.relink.unlinked.toLocaleString()} unlinked, ${result.relink.stillUnlinked.toLocaleString()} still unlinked` : ''}</span>
+          <span className="tnum">{result.rows.toLocaleString()} rows · {result.unique_visits.toLocaleString()} unique visits · matched {result.matched.toLocaleString()} · not linked {(result.unlinked ?? result.not_in_list).toLocaleString()} · no territory {result.no_territory.toLocaleString()}{result.relink ? ` · linking: ${result.relink.sure.toLocaleString()} certain, ${result.relink.byId.toLocaleString()} by CRM ID, ${result.relink.needId.toLocaleString()} still need an ID, ${result.relink.idNotInList.toLocaleString()} with an ID in no uploaded list` : ''}</span>
         </Card>
       )}
       <PagedTable
