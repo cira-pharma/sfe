@@ -105,22 +105,13 @@ export async function fetchPlanReps(month: string): Promise<PlanRep[]> {
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/* ---------------- Rep Portal planner: test reps (119_portal_planner.sql) ---------------- */
-export interface PlannerTester { rep_id: number; name: string; code: string; month: string | null; status: string | null; system_visits: number | null; kept: number | null; moved: number | null; placed: number | null; removed: number | null; system_kpi: number | null; plan_kpi: number | null; due: number | null; done_on_day: number | null; actual_kpi: number | null }
+/* ---------------- Rep Portal planner: the reps' saved plans (121_planner_all_reps.sql) ---------------- */
+export interface RepPlan { rep_id: number; name: string; code: string; status: string | null; system_visits: number | null; kept: number | null; moved: number | null; placed: number | null; removed: number | null; system_kpi: number | null; plan_kpi: number | null; due: number | null; done_on_day: number | null; actual_kpi: number | null }
 
-/** One row per test rep and saved month (one empty row when he has not saved a plan yet). */
-export async function fetchPlannerTesters(): Promise<PlannerTester[]> {
-  const rows = (await rpc<Raw[] | null>('portal_planner_report')) ?? []
+export async function fetchRepPlans(month: string): Promise<RepPlan[]> {
+  const rows = (await rpc<Raw[] | null>('portal_planner_report', { p_month: month })) ?? []
   return rows.map((r) => ({
-    rep_id: Number(r.rep_id), name: String(r.name), code: String(r.code), month: str(r.month), status: str(r.status), system_visits: num(r.system_visits), kept: num(r.kept), moved: num(r.moved),
+    rep_id: Number(r.rep_id), name: String(r.name), code: String(r.code), status: str(r.status), system_visits: num(r.system_visits), kept: num(r.kept), moved: num(r.moved),
     placed: num(r.placed), removed: num(r.removed), system_kpi: num(r.system_kpi), plan_kpi: num(r.plan_kpi), due: num(r.due), done_on_day: num(r.done_on_day), actual_kpi: num(r.actual_kpi),
   }))
-}
-export async function addPlannerTester(rep: number): Promise<void> {
-  const { error } = await supabase.from('portal_planner_testers').upsert({ rep_id: rep })
-  if (error) throw new Error(error.message)
-}
-export async function removePlannerTester(rep: number): Promise<void> {
-  const { error } = await supabase.from('portal_planner_testers').delete().eq('rep_id', rep)
-  if (error) throw new Error(error.message)
 }

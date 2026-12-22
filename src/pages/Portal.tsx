@@ -13,7 +13,6 @@ import { ACCOUNT_TYPES, GROUP_TYPES, KIND_LABEL, STATUS_LABEL, pinProblem } from
 import { DoctorActionForm, Field, GroupForm, ItemForm, Modal } from '../features/portal/PortalForms'
 import { Accordion, ItemCard, ManagerActions, RequestTable, StatusCounts, rowCells } from '../features/portal/RequestList'
 import PlannerTab from '../features/portal/PlannerTab'
-import { plannerEnabled } from '../features/portal/plannerApi'
 import { useAuth } from '../context/AuthContext'
 
 const LOGO = `${import.meta.env.BASE_URL}assets/cira-logo.png`
@@ -164,10 +163,7 @@ function useRequests() {
 type RepTab = 'planner' | 'accounts' | 'doctors' | 'mine'
 
 function RepView({ me, onWide }: { me: PortalMe; onWide: (wide: boolean) => void }) {
-  const [tab, setTab] = useState<RepTab>('accounts')
-  const [planner, setPlanner] = useState(false)
-  // the planner is open to the test reps only; an error (SQL 119 not installed) means it stays hidden
-  useEffect(() => { plannerEnabled().then((on) => { setPlanner(on); if (on) setTab('planner') }).catch(() => undefined) }, [])
+  const [tab, setTab] = useState<RepTab>('planner')
   useEffect(() => { onWide(tab === 'planner') }, [tab, onWide])
   const [type, setType] = useState(ACCOUNT_TYPES[0])
   const [lookups, setLookups] = useState<Lookups | null>(null)
@@ -205,7 +201,7 @@ function RepView({ me, onWide }: { me: PortalMe; onWide: (wide: boolean) => void
   const typeItems = all.filter((r) => r.kind === 'add' && r.account_type === type)
   return (
     <>
-      <Tabs value={tab} onChange={setTab} items={[...(planner ? [['planner', 'My plan'] as [RepTab, string]] : []), ['accounts', 'Accounts'], ['doctors', 'Existing doctors'], ['mine', `My requests${rows ? ` (${all.length})` : ''}`]]} />
+      <Tabs value={tab} onChange={setTab} items={[['planner', 'My plan'], ['accounts', 'Accounts'], ['doctors', 'Existing doctors'], ['mine', `My requests${rows ? ` (${all.length})` : ''}`]]} />
       {sendable.length > 0 && tab !== 'planner' && (
         <div className="flex items-center justify-between gap-2 rounded-card border border-primary/40 bg-accent/40 px-3 py-2">
           <span className="text-sm">{sendable.length} item(s) ready to send{me.manager ? ` to ${me.manager}` : ' to SFE Team'}</span>

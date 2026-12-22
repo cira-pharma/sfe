@@ -7,7 +7,7 @@ import { Button } from '../components/ui/button'
 import { Card, Input, Skeleton } from '../components/ui/misc'
 import { downloadPlanWorkbook } from '../features/planner/planExport'
 import { dowName, generatePlan, RULES, type PlannerInput, type PlanRow, type PlanSummary, type Validation } from '../features/planner/engine'
-import PlannerTestersCard from '../features/planner/PlannerTestersCard'
+import RepPlansCard from '../features/planner/RepPlansCard'
 import { useAsync } from '../features/dashboard/useAsync'
 import {
   addPlanRequest, approvePlan, deletePlanRequest, fetchPlannerInputs, fetchPlanReps, fetchPlanRequests, fetchSavedPlan, savePlan,
@@ -318,7 +318,7 @@ function MonthlyPlanBody() {
       {rep === null ? (
         <>
           <Card><EmptyState icon={CalendarRange} title="Select a rep" description="Choose the month and a rep to generate his plan." /></Card>
-          <PlannerTestersCard reps={reps} />
+          <RepPlansCard reps={filtered} month={month} onOpen={setRepId} />
         </>
       ) : error ? (
         <Card><ErrorState message={error} onRetry={() => void load(rep.rep_id, month, false)} /></Card>

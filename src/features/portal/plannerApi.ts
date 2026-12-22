@@ -13,7 +13,6 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
-export const plannerEnabled = () => rpc<boolean>('portal_planner_enabled')
 
 export async function openPlanner(month: string): Promise<PlannerOpen> {
   const j = await rpc<RawOpen>('portal_planner_open', { p_month: month })
