@@ -48,6 +48,9 @@ export default function VisitsResultPanel({ outcome }: { outcome: LoadOutcome; o
               ))}
             </dl>
             <p className="mt-1 text-xs text-muted-foreground">Unique visits is the company total: a Double visit (rep row + manager row) is counted once.</p>
+            {!!r.resigned_removed && (
+              <p className="tnum mt-1 text-xs text-muted-foreground">{r.resigned_removed.toLocaleString()} rows left out: visits after their owner’s resign date. The colleague’s side of a Double visit is kept.</p>
+            )}
             {r.relink && (
               <p className="tnum mt-1 text-xs text-muted-foreground">
                 Linking (whole month): {r.relink.sure.toLocaleString()} certain, {r.relink.byId.toLocaleString()} by CRM ID, {r.relink.needId.toLocaleString()} still need an ID, {r.relink.idNotInList.toLocaleString()} with an ID that is in no uploaded list

@@ -156,7 +156,7 @@ export function PairingSection({ month }: { month: string }) {
     cell: (r) => <span className={typeof r[k] === 'number' ? 'tnum' : undefined}>{r[k] === null || r[k] === undefined ? '—' : String(r[k])}</span>,
   }))
   return (
-    <Section id="double" title="Double-visit pairing problems" description="A Double visit must appear as exactly one rep row plus one manager row. Keys that do not pair 1 + 1 are listed here.">
+    <Section id="double" title="Double-visit pairing problems" description="A Double visit must appear as exactly one rep row plus one manager row. Visits with one side missing are listed here, except when the missing person had already resigned.">
       {!scoped && <p className="mb-2 text-xs text-muted-foreground">This check is not month-scoped; all problems are shown.</p>}
       <PagedTable
         key={month}

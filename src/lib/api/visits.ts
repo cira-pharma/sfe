@@ -24,6 +24,8 @@ export interface ProcessResult {
   no_territory: number
   rep_rows: number
   manager_rows: number
+  /** Rows removed because they are dated after their owner's resign date. */
+  resigned_removed?: number
 }
 
 export const fetchVisitMonths = () =>
