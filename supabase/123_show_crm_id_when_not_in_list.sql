@@ -1,5 +1,5 @@
 -- =====================================================================
--- SFE Hub | 123_show_crm_id_when_not_in_list.sql   (2026-12-22)   NOT APPLIED YET: waiting for Mahmoud
+-- SFE Hub | 123_show_crm_id_when_not_in_list.sql   (2026-12-22)
 -- A visit whose CRM ID is in no uploaded list (link_method id_not_in_list) now keeps that Account ID / Doctor ID on the visit,
 -- so Data Quality shows the IDs and the reason "ID not found in list tables" instead of "no Doctor ID". It stays unlinked,
 -- and links by itself on Re-match once the doctor is in an uploaded list. Patches link_visits (122). Safe to run again.
