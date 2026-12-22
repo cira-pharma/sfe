@@ -12,8 +12,11 @@ import {
 import { ACCOUNT_TYPES, GROUP_TYPES, KIND_LABEL, STATUS_LABEL, pinProblem } from '../features/portal/portalLogic'
 import { DoctorActionForm, Field, GroupForm, ItemForm, Modal } from '../features/portal/PortalForms'
 import { Accordion, ItemCard, ManagerActions, RequestTable, StatusCounts, rowCells } from '../features/portal/RequestList'
+import PlannerTab from '../features/portal/PlannerTab'
+import { plannerEnabled } from '../features/portal/plannerApi'
 import { useAuth } from '../context/AuthContext'
 
+const LOGO = `${import.meta.env.BASE_URL}assets/cira-logo.png`
 const fail = (x: unknown) => window.alert((x as Error).message)
 
 function NotificationBell() {
@@ -79,11 +82,12 @@ function ChangePin({ onDone }: { onDone: () => void }) {
 function Shell({ me, children, wide }: { me: PortalMe; children: React.ReactNode; wide?: boolean }) {
   const [pinOpen, setPinOpen] = useState(false)
   return (
-    <div className="min-h-screen bg-muted/30">
+    <div className={cn('min-h-screen', me.role === 'rep' ? 'brand-cira bg-background text-foreground' : 'bg-muted/30')}>
       <header className="sticky top-0 z-20 border-b bg-card">
-        <div className={cn('mx-auto flex items-center justify-between gap-2 px-4 py-3', wide ? 'max-w-6xl' : 'max-w-3xl')}>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold">CIRA · List Updates</div>
+        <div className={cn('mx-auto flex items-center justify-between gap-2 px-4 py-3', wide ? (me.role === 'rep' ? 'max-w-[1480px]' : 'max-w-6xl') : 'max-w-3xl')}>
+          {me.role === 'rep' && <span className="shrink-0 rounded-control bg-white p-1"><img src={LOGO} alt="Cira Pharma" className="h-10 w-10 object-contain" /></span>}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold">{me.role === 'rep' ? 'Rep Portal' : 'CIRA · List Updates'}</div>
             <div className="truncate text-xs text-muted-foreground">{me.name}{me.line ? ` · ${me.line}` : ''}{me.box ? ` · ${me.box}` : ''}</div>
           </div>
           <div className="flex gap-1">
@@ -94,7 +98,7 @@ function Shell({ me, children, wide }: { me: PortalMe; children: React.ReactNode
           </div>
         </div>
       </header>
-      <main className={cn('mx-auto space-y-4 px-4 py-5', wide ? 'max-w-6xl' : 'max-w-3xl')}>
+      <main className={cn('mx-auto space-y-4 px-4 py-5', wide ? (me.role === 'rep' ? 'max-w-[1480px]' : 'max-w-6xl') : 'max-w-3xl')}>
         {pinOpen && <ChangePin onDone={() => setPinOpen(false)} />}
         {children}
       </main>
@@ -157,8 +161,14 @@ function useRequests() {
 
 /* ---------------------------------- REP ---------------------------------- */
 
-function RepView({ me }: { me: PortalMe }) {
-  const [tab, setTab] = useState<'accounts' | 'doctors' | 'mine'>('accounts')
+type RepTab = 'planner' | 'accounts' | 'doctors' | 'mine'
+
+function RepView({ me, onWide }: { me: PortalMe; onWide: (wide: boolean) => void }) {
+  const [tab, setTab] = useState<RepTab>('accounts')
+  const [planner, setPlanner] = useState(false)
+  // the planner is open to the test reps only; an error (SQL 119 not installed) means it stays hidden
+  useEffect(() => { plannerEnabled().then((on) => { setPlanner(on); if (on) setTab('planner') }).catch(() => undefined) }, [])
+  useEffect(() => { onWide(tab === 'planner') }, [tab, onWide])
   const [type, setType] = useState(ACCOUNT_TYPES[0])
   const [lookups, setLookups] = useState<Lookups | null>(null)
   const { rows, reload } = useRequests()
@@ -195,14 +205,14 @@ function RepView({ me }: { me: PortalMe }) {
   const typeItems = all.filter((r) => r.kind === 'add' && r.account_type === type)
   return (
     <>
-      <Tabs value={tab} onChange={setTab} items={[['accounts', 'Accounts'], ['doctors', 'Existing doctors'], ['mine', `My requests${rows ? ` (${all.length})` : ''}`]]} />
-      {sendable.length > 0 && (
+      <Tabs value={tab} onChange={setTab} items={[...(planner ? [['planner', 'My plan'] as [RepTab, string]] : []), ['accounts', 'Accounts'], ['doctors', 'Existing doctors'], ['mine', `My requests${rows ? ` (${all.length})` : ''}`]]} />
+      {sendable.length > 0 && tab !== 'planner' && (
         <div className="flex items-center justify-between gap-2 rounded-card border border-primary/40 bg-accent/40 px-3 py-2">
           <span className="text-sm">{sendable.length} item(s) ready to send{me.manager ? ` to ${me.manager}` : ' to SFE Team'}</span>
           <Button variant="primary" size="sm" onClick={() => void submitAll()}><Send className="h-3.5 w-3.5" aria-hidden /> Submit all</Button>
         </div>
       )}
-      {!lookups ? <Loader2 className="mx-auto h-5 w-5 animate-spin" aria-label="Loading" /> : tab === 'accounts' ? (
+      {tab === 'planner' ? <PlannerTab /> : !lookups ? <Loader2 className="mx-auto h-5 w-5 animate-spin" aria-label="Loading" /> : tab === 'accounts' ? (
         <>
           <div className="flex gap-1 overflow-x-auto pb-1">
             {ACCOUNT_TYPES.map((t) => (
@@ -466,6 +476,7 @@ function SfeView() {
 export default function Portal() {
   const { session, loading } = useAuth()
   const [me, setMe] = useState<PortalMe | null | undefined>(undefined)
+  const [repWide, setRepWide] = useState(false)
   const uid = session?.user.id
   useEffect(() => {
     if (!uid) { setMe(undefined); return }
@@ -485,8 +496,8 @@ export default function Portal() {
     )
   }
   return (
-    <Shell me={me} wide={me.role === 'admin'}>
-      {me.role === 'rep' && <RepView me={me} />}
+    <Shell me={me} wide={me.role === 'admin' || (me.role === 'rep' && repWide)}>
+      {me.role === 'rep' && <RepView me={me} onWide={setRepWide} />}
       {me.role === 'dm' && <ManagerView />}
       {me.role === 'admin' && <SfeView />}
     </Shell>

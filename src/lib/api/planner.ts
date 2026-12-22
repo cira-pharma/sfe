@@ -10,7 +10,12 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 /** planner_inputs (117_planner_v2.sql): list, open days, the rep's own history, other reps' history, visits done (re-plan). */
 export async function fetchPlannerInputs(rep: number, month: string, fromDay: string | null = null): Promise<PlannerInput> {
   const from = fromDay && fromDay > month ? fromDay : null
-  const j = ((await rpc<Raw | null>('planner_inputs', { p_rep: rep, p_month: month, p_from: from })) ?? {}) as Raw
+  return parsePlannerInputs(await rpc<Raw | null>('planner_inputs', { p_rep: rep, p_month: month, p_from: from }), month, from)
+}
+
+/** The planner_inputs JSON as the engine's input (also used by the Rep Portal). */
+export function parsePlannerInputs(raw: Raw | null, month: string, from: string | null): PlannerInput {
+  const j = raw ?? {}
   const rr = j.rep as Raw | null | undefined
   return {
     rep: rr ? { id: Number(rr.id), name: String(rr.name ?? ''), code: String(rr.code ?? '') } : null,
@@ -98,4 +103,24 @@ export async function fetchPlanReps(month: string): Promise<PlanRep[]> {
     out.set(id, { rep_id: id, name: String(r.name), code: String(r.code), line_id: lineId, line_name: lineId === null ? '' : lineMap.get(lineId) ?? '', manager_id: mgr, manager_name: mgr === null ? '' : mgrMap.get(mgr) ?? '' })
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/* ---------------- Rep Portal planner: test reps (119_portal_planner.sql) ---------------- */
+export interface PlannerTester { rep_id: number; name: string; code: string; month: string | null; status: string | null; system_visits: number | null; kept: number | null; moved: number | null; placed: number | null; removed: number | null; system_kpi: number | null; plan_kpi: number | null; due: number | null; done_on_day: number | null; actual_kpi: number | null }
+
+/** One row per test rep and saved month (one empty row when he has not saved a plan yet). */
+export async function fetchPlannerTesters(): Promise<PlannerTester[]> {
+  const rows = (await rpc<Raw[] | null>('portal_planner_report')) ?? []
+  return rows.map((r) => ({
+    rep_id: Number(r.rep_id), name: String(r.name), code: String(r.code), month: str(r.month), status: str(r.status), system_visits: num(r.system_visits), kept: num(r.kept), moved: num(r.moved),
+    placed: num(r.placed), removed: num(r.removed), system_kpi: num(r.system_kpi), plan_kpi: num(r.plan_kpi), due: num(r.due), done_on_day: num(r.done_on_day), actual_kpi: num(r.actual_kpi),
+  }))
+}
+export async function addPlannerTester(rep: number): Promise<void> {
+  const { error } = await supabase.from('portal_planner_testers').upsert({ rep_id: rep })
+  if (error) throw new Error(error.message)
+}
+export async function removePlannerTester(rep: number): Promise<void> {
+  const { error } = await supabase.from('portal_planner_testers').delete().eq('rep_id', rep)
+  if (error) throw new Error(error.message)
 }

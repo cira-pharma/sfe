@@ -35,9 +35,13 @@ export interface PlannerInput {
   done: [number, string][]
   bricks: Record<string, string>
   fromDay: string | null
+  /** weekdays the rep added by hand in earlier plans (Rep Portal); confirmed = he then visited the doctor on that weekday */
+  hints?: [doctorId: number, isodow: number, confirmed: boolean][]
 }
 
-export interface PlanRow { day: string; seq: number; doctor_id: number; planned_time: string | null; fixed: boolean; visit_no: number; note: string | null }
+/** unsure: why the day is only a guess (the Rep Portal asks the rep instead of placing it) */
+export type Unsure = 'no_history' | 'once' | 'told'
+export interface PlanRow { day: string; seq: number; doctor_id: number; planned_time: string | null; fixed: boolean; visit_no: number; note: string | null; unsure?: Unsure }
 export interface PlanDaySummary { day: string; isodow: number; wave: 1 | 2; start: string | null; last: string | null; bricks: string[]; count: number }
 export interface Unplaced { doctor_id: number; name: string; brick: string | null; visit_no: number; reason: string }
 export interface PlanKpi { listDoctors: number; freqSum: number; done: number; planned: number; covMid: number; covEnd: number; pcf: number; achCr: number; kpi: number }
@@ -76,7 +80,7 @@ const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) =>
   const y = (b.lat - a.lat) * r
   return Math.sqrt(x * x + y * y) * 6371
 }
-const comboKey = (ids: number[]) => [...ids].sort((a, b) => a - b).join('+')
+export const comboKey = (ids: number[]) => [...ids].sort((a, b) => a - b).join('+')
 
 /* ------------------------------ profiles ------------------------------ */
 export interface DoctorProfile {
@@ -94,6 +98,8 @@ export function doctorProfiles(inp: PlannerInput): Map<number, DoctorProfile> {
   for (const [d, day, t] of inp.own) { const l = own.get(d) ?? []; l.push([day, t]); own.set(d, l) }
   const other = new Map<number, [string, number | null][]>()
   for (const [d, day, t] of inp.other) { const l = other.get(d) ?? []; l.push([day, t]); other.set(d, l) }
+  const hints = new Map<number, [number, boolean][]>()
+  for (const [d, w, ok] of inp.hints ?? []) hints.set(d, [...(hints.get(d) ?? []), [w, ok]])
   const out = new Map<number, DoctorProfile>()
   for (const doc of inp.doctors) {
     const o = own.get(doc.doctor_id)
@@ -116,7 +122,10 @@ export function doctorProfiles(inp: PlannerInput): Map<number, DoctorProfile> {
     const timeOn = new Map<number, number>()
     for (const w of dows) { const m = median(byDow.get(w)?.times ?? []); if (m !== null) timeOn.set(w, m); else if (overall !== null) timeOn.set(w, overall) }
     for (const w of byDow.keys()) if (!timeOn.has(w)) { const m = median(byDow.get(w)?.times ?? []); if (m !== null) timeOn.set(w, m) }
-    out.set(doc.doctor_id, { doc, source: src, visits: total, dows: new Set(dows), loose: new Set(byDow.keys()), timeOn, time: overall })
+    // a weekday the rep taught us counts once a real visit confirmed it; until then it is only a possible one
+    const told = hints.get(doc.doctor_id) ?? []
+    for (const [w] of told) if (!timeOn.has(w) && overall !== null) timeOn.set(w, overall)
+    out.set(doc.doctor_id, { doc, source: src, visits: total, dows: new Set([...dows, ...told.filter(([, ok]) => ok).map(([w]) => w)]), loose: new Set([...byDow.keys(), ...told.map(([w]) => w)]), timeOn, time: overall })
   }
   return out
 }
@@ -216,7 +225,8 @@ export function generatePlan(inp: PlannerInput): PlanResult {
   /** dow + gap rule only (bricks are checked by the template) */
   const fits = (it: Item, p: DayPlan) => {
     const pr = profiles.get(it.doctor_id)!
-    if (pr.dows.size > 0 && !pr.dows.has(p.dow)) return false
+    const allowed = pr.dows.size > 0 ? pr.dows : pr.loose
+    if (allowed.size > 0 && !allowed.has(p.dow)) return false
     return p.n >= it.earliest
   }
   const comboOk = (bricks: number[]) => bricks.length <= 1 || (rep.combos.get(comboKey(bricks)) ?? 0) >= RULES.comboMin
@@ -408,7 +418,9 @@ export function generatePlan(inp: PlannerInput): PlanResult {
       else if (pr.source === 'other') notes.push('Weekday / time from another rep\'s visits')
       else if (pr.visits === 1) notes.push('Only one past visit: the time may not be exact')
       if (looseNote.has(x.item)) notes.push(`Seen only once on ${dowName(p.dow)}: confirm he is there`)
-      rows.push({ day: p.day, seq: i + 1, doctor_id: x.item.doctor_id, planned_time: start === null ? null : hhmm(start), fixed: pr.source === 'own' && pr.visits >= 2, visit_no: x.item.visit_no, note: notes.join('; ') || null })
+      const told = (inp.hints ?? []).some(([d, w, ok]) => d === x.item.doctor_id && w === p.dow && !ok)
+      const unsure: Unsure | undefined = told && (pr.source === 'none' || looseNote.has(x.item)) ? 'told' : pr.source === 'none' ? 'no_history' : looseNote.has(x.item) ? 'once' : undefined
+      rows.push({ ...(unsure ? { unsure } : {}), day: p.day, seq: i + 1, doctor_id: x.item.doctor_id, planned_time: start === null ? null : hhmm(start), fixed: pr.source === 'own' && pr.visits >= 2, visit_no: x.item.visit_no, note: notes.join('; ') || null })
     })
     daySummaries.push({ day: p.day, isodow: p.dow, wave: p.wave, start: start === null ? null : hhmm(start), last: times.length > 0 ? hhmm(Math.max(...times)) : null, bricks: p.bricks.map((b) => brickName(b) ?? ''), count: list.length })
   }
