@@ -4,39 +4,28 @@ import { fetchKpiRangeRows } from '../../lib/api/range'
 import { MONTHLY_ONLY_TIP, aggregateRange } from '../reports/kpiRangeMath'
 import { periodLabel } from '../../lib/dateRange'
 import { Download } from 'lucide-react'
-import { Badge, Card } from '../../components/ui/misc'
+import { Badge, Card, Skeleton } from '../../components/ui/misc'
+import { ErrorState } from '../../components/app/states'
 import { Button } from '../../components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/overlay'
 import { KpiCard } from '../../components/app/KpiCard'
-import { BarsChart, MiniLine } from '../../components/app/charts'
+import { BarsChart } from '../../components/app/charts'
 import { ProfileLink } from '../../components/app/ProfileLink'
 import { StatusPill } from '../../components/ui/misc'
 import type { OrgView } from '../../lib/api/org'
 import { downloadCsv } from '../../lib/csv'
 import { kpiTone } from '../../lib/kpi'
-import {
-  fetchOrgMonth, fetchRepCoaching, fetchRepDays, fetchRepKpiYear, fetchRepList, fetchRepSpecMix, fetchSalesCube, fetchJointFor, yearMonths, type DaySlot, type RepMonthKpi,
-} from '../../lib/api/profile'
-import { deltaPts, fmtInt, fmtPct, fmtRate } from '../dashboard/kpiMath'
+import { fetchOrgMonth, fetchRepList, fetchRepSpecMix, fetchSalesCube, yearMonths } from '../../lib/api/profile'
+import { fmtInt, fmtPct, fmtRate } from '../dashboard/kpiMath'
 import { useAsync } from '../dashboard/useAsync'
 import { monthLong, monthShort, fmtNum } from '../reports/salesMath'
+import { CoachingAnalysis } from './CoachingAnalysis'
+import { RepOverview } from './RepOverview'
 import { salesByMonth, salesByProduct } from './salesFold'
 import { Fact, ProfileHeader, Section, SimpleTable, VacantPill } from './ui'
 import { cn } from '../../lib/utils'
 
-/* ------------------------------------------------ KPIs + trend ------------------------------------------------ */
-interface KpiSpec { key: string; label: string; kind: 'pct' | 'rate' | 'int'; get: (k: RepMonthKpi) => number | null; tip?: string }
-const KPIS: KpiSpec[] = [
-  { key: 'cr_am', label: 'Call Rate AM', kind: 'rate', get: (k) => k.call_rate_am },
-  { key: 'cr_pm', label: 'Call Rate PM', kind: 'rate', get: (k) => k.call_rate_pm },
-  { key: 'pcf', label: 'PCF', kind: 'pct', get: (k) => k.pcf, tip: 'Valid visits / expected visits' },
-  { key: 'cov', label: 'Coverage', kind: 'pct', get: (k) => k.coverage, tip: 'Covered list doctors / list doctors' },
-  { key: 'tv', label: 'Total visits', kind: 'int', get: (k) => k.total_visits },
-  { key: 'vv', label: 'Valid visits', kind: 'int', get: (k) => k.valid_visits },
-  { key: 'fd', label: 'Field days', kind: 'int', get: (k) => k.field_days },
-]
-const fmtKpi = (s: KpiSpec, v: number | null) => (v === null ? '—' : s.kind === 'pct' ? fmtPct(v) : s.kind === 'rate' ? fmtRate(v) : fmtInt(v))
-
+/* ------------------------------------------------ KPIs of a custom day range ------------------------------------------------ */
 /** KPIs of the active day range (kpi_range, this rep only). Coverage, PCF and Total KPI are monthly only. */
 function RangeKpis({ repId }: { repId: number }) {
   const r = useDateRange()
@@ -58,57 +47,6 @@ function RangeKpis({ repId }: { repId: number }) {
         </div>
       )}
     </Section>
-  )
-}
-
-function KpiTab({ repId, month }: { repId: number; month: string }) {
-  const range = useDateRange()
-  const q = useAsync(`prof:kpi:${repId}:${month.slice(0, 4)}`, () => fetchRepKpiYear(repId, month))
-  const months = useMemo(() => yearMonths(month), [month])
-  return (
-    <div className="space-y-4">
-    {!range.isFullMonth && <RangeKpis repId={repId} />}
-    <Section period="monthly" state={q} title="KPIs and trend" description={`All months of ${month.slice(0, 4)}. Months where the rep did not occupy a box are blank.`} isEmpty={(d) => d.every((x) => x === null)} emptyTitle="No KPI rows" emptyText="This rep has no KPI rows in this year.">
-      {(series) => {
-        const idx = months.indexOf(month)
-        const cur = series[idx] ?? null
-        const prev = idx > 0 ? series[idx - 1] ?? null : null
-        return (
-          <div className="space-y-5">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {KPIS.map((s) => {
-                const v = cur ? s.get(cur) : null
-                const pv = prev ? s.get(prev) : null
-                const delta = v === null || pv === null ? undefined : s.kind === 'pct' ? deltaPts(v, pv) ?? undefined : Math.round((v - pv) * 100) / 100
-                return (
-                  <KpiCard
-                    key={s.key} label={s.label} tooltip={s.tip} empty={v === null} value={fmtKpi(s, v)} delta={delta}
-                    deltaSuffix={s.kind === 'pct' ? ' pts' : ''} deltaDecimals={s.kind === 'int' ? 0 : s.kind === 'rate' ? 2 : 1}
-                    tone={s.kind === 'pct' && v !== null ? kpiTone(v, 1) : 'neutral'}
-                  />
-                )
-              })}
-            </div>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {KPIS.map((s) => (
-                <Card key={s.key} className="p-3">
-                  <div className="mb-1 text-xs font-medium text-muted-foreground">{s.label}</div>
-                  <MiniLine
-                    name={s.label} xKey="m" yKey="v" suffix={s.kind === 'pct' ? '%' : ''}
-                    data={months.map((m, i) => {
-                      const k = series[i]
-                      const v = k ? s.get(k) : null
-                      return { m: monthShort(m), v: v === null ? null : s.kind === 'pct' ? Math.round(v * 1000) / 10 : Math.round(v * 100) / 100 }
-                    })}
-                  />
-                </Card>
-              ))}
-            </div>
-          </div>
-        )
-      }}
-    </Section>
-    </div>
   )
 }
 
@@ -207,81 +145,15 @@ export function SalesPanel({ by, id, month, note }: { by: 'rep_id' | 'box_id'; i
   )
 }
 
-/* ------------------------------------------------ Absence + coaching ------------------------------------------------ */
-const DAY_TONE: Record<string, string> = {
-  worked: 'bg-success-soft text-success', leave: 'bg-warning-soft text-warning', office_work: 'bg-accent text-accent-foreground',
-  activity: 'bg-accent text-accent-foreground', missing: 'bg-danger-soft text-danger',
-}
-const DAY_TEXT: Record<string, string> = { worked: 'Worked', leave: 'Leave', office_work: 'Office work', activity: 'Activity', missing: 'Missing' }
-
-function DayCalendar({ slots, from }: { slots: DaySlot[]; from: string }) {
-  const days = [...new Set(slots.map((s) => s.day))].sort()
-  const at = (d: string, sh: 'AM' | 'PM') => slots.find((s) => s.day === d && s.shift === sh)
-  const first = new Date(Date.UTC(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1, Number(from.slice(8, 10)))).getUTCDay()
-  const counts = (st: string) => slots.filter((s) => s.status === st).length
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-        {Object.entries(DAY_TEXT).map(([k, v]) => <span key={k} className="flex items-center gap-1.5"><span aria-hidden className={cn('h-2.5 w-2.5 rounded-sm', DAY_TONE[k].split(' ')[0])} />{v}: <b className="tnum">{counts(k)}</b> slots</span>)}
-      </div>
-      <div className="grid grid-cols-7 gap-1.5 text-center text-xs" role="grid" aria-label="Day calendar, AM and PM">
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d} className="text-muted-foreground">{d}</div>)}
-        {Array.from({ length: first }, (_, i) => <div key={`b${i}`} />)}
-        {days.map((d) => (
-          <div key={d} className="rounded-control border p-1">
-            <div className="tnum text-[11px] text-muted-foreground">{Number(d.slice(8))}</div>
-            {(['AM', 'PM'] as const).map((sh) => {
-              const s = at(d, sh)
-              return <div key={sh} title={s ? `${d} ${sh}: ${DAY_TEXT[s.status] ?? s.status}${s.visits ? ` (${s.visits} visits)` : ''}` : `${sh}: no slot`} className={cn('mt-0.5 rounded px-1 py-0.5 text-[10px] font-medium', s ? DAY_TONE[s.status] ?? 'bg-muted' : 'bg-muted/40 text-muted-foreground')}>{sh}{s?.visits ? ` ${s.visits}` : ''}</div>
-            })}
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function AbsenceTab({ repId, month }: { repId: number; month: string }) {
-  const range = useDateRange()
-  const days = useAsync(`prof:days:${repId}:${range.from}:${range.to}`, () => fetchRepDays(repId, range.from, range.to))
-  const joint = useAsync(`prof:joint:rep:${repId}:${month}`, () => fetchJointFor('rep', repId, month))
-  const coach = useAsync(`prof:coach:${repId}:${month}`, () => fetchRepCoaching(repId, month))
-  return (
-    <div className="space-y-4">
-      <Section state={days} title="Day calendar" description={`${periodLabel(range.from, range.to)} — worked, leave, office work, activity and missing days, AM and PM.`} isEmpty={(d) => d.length === 0} emptyText="No working slots for this rep in the month.">
-        {(d) => <DayCalendar slots={d} from={range.from} />}
-      </Section>
-      <Section period="monthly" state={joint} title="Joint days" description="Days the rep worked with a manager, Field Trainer or other staff (Manager Joint Days data)." isEmpty={(d) => d.length === 0} emptyText="No joint days this month.">
-        {(rows) => (
-          <SimpleTable
-            rows={rows} rowKey={(r, i) => `${r.manager_id}-${i}`}
-            cols={[
-              { h: 'With', cell: (r) => <ProfileLink type="manager" id={r.manager_id}>{r.manager ?? '—'}</ProfileLink> }, { h: 'Joint days', right: true, cell: (r) => r.joint_days ?? '—' },
-              { h: 'Joint AM / PM', right: true, cell: (r) => `${r.joint_am} / ${r.joint_pm}` }, { h: 'Rep visits', right: true, cell: (r) => r.rep_total },
-              { h: 'Joint visits', right: true, cell: (r) => r.joint_total }, { h: 'Cover', right: true, cell: (r) => fmtPct(r.cover_total) },
-            ]}
-          />
-        )}
-      </Section>
-      <Section period="monthly" state={coach} title="Coaching" description={`Coaching visits and scores, January to ${monthShort(month)}.`} isEmpty={(d) => d.summary === null} emptyTitle="No coaching" emptyText="No coaching evaluations for this rep in the period.">
-        {({ summary, visits }) => (
-          <div className="space-y-3">
-            <dl className="grid gap-3 sm:grid-cols-4">
-              <Fact label="Coaching visits">{summary?.visits}</Fact><Fact label="Average score">{summary?.avg_score?.toFixed(2)}</Fact>
-              <Fact label="Last score">{summary?.last_score?.toFixed(2)}</Fact><Fact label="Change">{summary?.change == null ? '—' : `${summary.change > 0 ? '+' : ''}${summary.change.toFixed(2)}`}</Fact>
-            </dl>
-            <SimpleTable rows={visits} rowKey={(v) => v.visit_id} maxHeight={280} cols={[{ h: 'Date', cell: (v) => v.visit_date ?? '—' }, { h: 'Evaluator', cell: (v) => v.evaluator ?? '—' }, { h: 'Group', cell: (v) => v.eval_group }, { h: 'Avg score', right: true, cell: (v) => v.avg_score?.toFixed(2) ?? '—' }]} />
-          </div>
-        )}
-      </Section>
-    </div>
-  )
-}
-
 /* ------------------------------------------------ page ------------------------------------------------ */
 export function RepProfile({ id, month, org }: { id: number; month: string; org: OrgView }) {
   const rep = org.repById.get(id)
+  const range = useDateRange()
+  const [tab, setTab] = useState('overview')
   const om = useAsync(`prof:orgm:rep:${id}:${month}`, () => fetchOrgMonth('rep_id', id, month))
+  const managerId = om.data?.find((r) => r.manager_id !== null)?.manager_id ?? null
+  const teamQ = useAsync(`prof:orgm:team:${managerId ?? 0}:${month}`, () => (managerId === null ? Promise.resolve([]) : fetchOrgMonth('manager_id', managerId, month)))
+  const teamIds = useMemo(() => [...new Set((teamQ.data ?? []).flatMap((r) => (r.rep_id === null ? [] : [r.rep_id])))], [teamQ.data])
   if (!rep) return <Card className="p-6 text-sm">No rep with id {id}.</Card>
   const rows = om.data ?? []
   const box = rows[0] ? org.boxById.get(rows[0].box_id) : undefined
@@ -304,15 +176,16 @@ export function RepProfile({ id, month, org }: { id: number; month: string; org:
         <Fact label="Hire date">{rep.hire_date ?? '—'}</Fact>
         {rep.resign_date && <Fact label="Last day">{rep.resign_date}</Fact>}
       </ProfileHeader>
-      <Tabs defaultValue="kpi">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="mb-4">
-          <TabsTrigger value="kpi">KPIs + Trend</TabsTrigger><TabsTrigger value="list">List + Coverage</TabsTrigger>
-          <TabsTrigger value="sales">Sales</TabsTrigger><TabsTrigger value="absence">Absence + Coaching</TabsTrigger>
+          <TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="coaching">Coaching Skills analysis</TabsTrigger><TabsTrigger value="list">List + Coverage</TabsTrigger>
         </TabsList>
-        <TabsContent value="kpi"><KpiTab repId={id} month={month} /></TabsContent>
+        <TabsContent value="overview" className="space-y-6">
+          {!range.isFullMonth && <RangeKpis repId={id} />}
+          {om.data ? <RepOverview repId={id} managerId={managerId} month={month} teamIds={teamIds} onCoaching={() => setTab('coaching')} /> : om.error ? <ErrorState message={om.error} onRetry={om.reload} /> : <Skeleton className="h-64" />}
+        </TabsContent>
+        <TabsContent value="coaching">{om.data ? <CoachingAnalysis repId={id} managerId={managerId} month={month} /> : om.error ? <ErrorState message={om.error} onRetry={om.reload} /> : <Skeleton className="h-64" />}</TabsContent>
         <TabsContent value="list"><ListTab repId={id} month={month} /></TabsContent>
-        <TabsContent value="sales"><SalesPanel by="rep_id" id={id} month={month} note="Sales belong to the box; shown for the months of this rep." /></TabsContent>
-        <TabsContent value="absence"><AbsenceTab repId={id} month={month} /></TabsContent>
       </Tabs>
     </>
   )

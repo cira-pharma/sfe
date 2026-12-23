@@ -10,9 +10,11 @@ import { toSearchHits, type SearchHit } from '../../features/profile/profileLink
 import { toRepPeriods, type RepPeriod } from '../../features/profile/boxHistory'
 import { fetchAll, rpc } from './core'
 import { lookup } from './lists'
-import { fetchCoachingRepVisits, fetchCoachingReps } from './coaching'
+import { fetchCoachingRepVisits, fetchCoachingReps, fetchCoachingSkills, fetchCoachingTrend } from './coaching'
+import type { SkillAvg } from '../../features/profile/coachingAnalysis'
+import type { LeaveRow, VisitLite, YtdKpiMonth } from '../../features/profile/rep360Math'
 import { fetchCoverageDoctors, fetchJointMonth, fetchManagerCoverage, fetchManagerReport, rpcAll, type CoverageDoctor, type Raw } from './reports'
-import { fetchSalesGap, fetchSalesMonthly, fetchSalesProducts } from './sales'
+import { fetchSalesGap, fetchSalesMonthly, fetchSalesMonths, fetchSalesProducts } from './sales'
 
 export type { Raw }
 
@@ -38,16 +40,69 @@ export async function profileSearch(q: string): Promise<SearchHit[]> {
 }
 
 /* ------------------------------------------- rep ------------------------------------------- */
-export type RepMonthKpi = KpiNumbers & { month: string; target_am: number | null; target_pm: number | null; field_days: number | null }
+export type RepMonthKpi = KpiNumbers & { month: string; target_am: number | null; target_pm: number | null; field_days: number | null; target_visits: number | null; pharmacy_visits: number | null; call_rate_pharmacy: number | null }
 
 /** One entry per month of the year of `month`; months where the rep did not occupy a box have no v_kpi_rep row -> null. */
 export async function fetchRepKpiYear(repId: number, month: string): Promise<(RepMonthKpi | null)[]> {
   const rows = await fetchAll<Raw>('v_kpi_rep', '*', ['month'], (q) => q.eq('rep_id', repId).gte('month', yearStart(month)).lte('month', `${month.slice(0, 4)}-12-01`))
   const by = new Map(rows.map((r) => {
     const k = toKpi(r)
-    return [String(r.month).slice(0, 10), { ...k, month: String(r.month).slice(0, 10), target_am: numOrNull(r.target_am), target_pm: numOrNull(r.target_pm), field_days: k.days_am === null && k.days_pm === null ? null : (k.days_am ?? 0) + (k.days_pm ?? 0) }] as const
+    return [String(r.month).slice(0, 10), { ...k, month: String(r.month).slice(0, 10), target_am: numOrNull(r.target_am), target_pm: numOrNull(r.target_pm), target_visits: numOrNull(r.target_visits), pharmacy_visits: numOrNull(r.pharmacy_visits), call_rate_pharmacy: numOrNull(r.call_rate_pharmacy), field_days: k.days_am === null && k.days_pm === null ? null : (k.days_am ?? 0) + (k.days_pm ?? 0) }] as const
   }))
   return yearMonths(month).map((m) => by.get(m) ?? null)
+}
+
+export interface CompanyKpiRow extends YtdKpiMonth { rep_id: number; total_kpi: number | null }
+/** KPI sums of every rep, January to `month` of its year: for the rep's rank and the company figure. */
+export async function fetchCompanyKpiYear(month: string): Promise<CompanyKpiRow[]> {
+  const cols = 'month,rep_id,list_doctors,covered_doctors,valid_visits,target_visits,total_visits,expected_visits,total_kpi'
+  const rows = await fetchAll<Raw>('v_kpi_rep', cols, ['month', 'rep_id'], (q) => q.gte('month', yearStart(month)).lte('month', month))
+  return rows.map((r) => ({
+    month: String(r.month).slice(0, 10), rep_id: Number(r.rep_id), list_doctors: numOrNull(r.list_doctors), covered_doctors: numOrNull(r.covered_doctors), valid_visits: numOrNull(r.valid_visits),
+    target_visits: numOrNull(r.target_visits), total_visits: numOrNull(r.total_visits), expected_visits: numOrNull(r.expected_visits), total_kpi: numOrNull(r.total_kpi),
+  }))
+}
+
+/** Months that have sales loaded (first of month). */
+export const fetchSalesMonthList = async (): Promise<string[]> => [...new Set((await fetchSalesMonths()).filter((r) => r.s_value > 0).map((r) => r.month.slice(0, 10)))].sort()
+
+/** Sales achievement of every rep over a period (sales_gap), for the rank. */
+export const fetchRepsSalesAch = async (from: string, to: string): Promise<{ id: number; v: number | null }[]> =>
+  (await fetchSalesGap(from, to, 'rep', { line: null, manager: null })).flatMap((r) => (r.key_id === '' || !Number.isFinite(Number(r.key_id)) ? [] : [{ id: Number(r.key_id), v: r.t_value > 0 ? r.s_value / r.t_value : null }]))
+
+/** A rep's leave requests touching the period (for the type of each vacation day). */
+export async function fetchRepLeaves(repId: number, from: string, to: string): Promise<LeaveRow[]> {
+  const rows = await fetchAll<Raw>('leaves', 'id,leave_type,start_date,end_date', ['start_date', 'id'], (q) => q.eq('rep_id', repId).gte('end_date', from).lte('start_date', to))
+  return rows.map((r) => ({ leave_type: (text(r.leave_type) ?? 'Leave').replace(/^./, (c) => c.toUpperCase()), start_date: String(r.start_date).slice(0, 10), end_date: String(r.end_date).slice(0, 10) }))
+}
+
+/** A rep's visits (every shift) of a period: day, time and distance from the account. */
+export async function fetchRepVisitsLite(repId: number, from: string, to: string): Promise<VisitLite[]> {
+  const rows = await fetchAll<Raw>('visits', 'id,visit_date,visit_time,visit_key,deviation_m', ['visit_date', 'id'], (q) => q.eq('rep_id', repId).gte('visit_date', from).lte('visit_date', to))
+  return rows.map((r) => ({ visit_date: String(r.visit_date).slice(0, 10), visit_time: text(r.visit_time), visit_key: String(r.visit_key ?? r.id), deviation_m: numOrNull(r.deviation_m) }))
+}
+
+/** Latest day with uploaded visits, all reps; null when there are none. */
+export async function fetchLastVisitDay(): Promise<string | null> {
+  const { data, error } = await supabase.from('visits').select('visit_date').order('visit_date', { ascending: false }).limit(1)
+  if (error) throw new Error(error.message)
+  const d = (data ?? [])[0] as { visit_date: string } | undefined
+  return d ? String(d.visit_date).slice(0, 10) : null
+}
+
+/** A rep's coaching visits with the score of every skill, plus the company and team averages of the same months. */
+export async function fetchRepCoachingFull(repId: number, managerId: number | null, from: string, to: string) {
+  const [visits, matrix, trend] = await Promise.all([
+    fetchCoachingRepVisits(String(repId), from, to, 'ALL'), // the coaching rep key is the rep id
+    fetchCoachingSkills(from, to, 'ALL'),
+    fetchCoachingTrend(from, to),
+  ])
+  const team = new Map(matrix.filter((r) => r.scope_type === 'MANAGER' && r.scope_key === String(managerId)).map((r) => [r.skill_code, r.avg_score]))
+  const catalog: SkillAvg[] = matrix.filter((r) => r.scope_type === 'COMPANY').sort((a, b) => a.sort - b.sort)
+    .map((r) => ({ code: r.skill_code, name: r.skill_name, sort: r.sort, company: r.avg_score, team: team.get(r.skill_code) ?? null }))
+  const n = trend.reduce((a, r) => a + r.visits, 0)
+  const company = n > 0 ? trend.reduce((a, r) => a + (r.avg_score ?? 0) * r.visits, 0) / n : null
+  return { visits, catalog, company, trend }
 }
 
 export interface OrgMonthRow { territory_id: number; box_id: number; line_id: number; rep_id: number | null; manager_id: number | null; nsm_id: number | null }
@@ -150,13 +205,14 @@ export interface CubeRow { month: string; product: string; sales: number; target
 
 /** v_sales_cube rows for one rep or one box. Column spellings are read tolerantly; rows without a month are dropped. */
 export async function fetchSalesCube(by: 'rep_id' | 'box_id', id: number, month: string): Promise<CubeRow[]> {
-  const rows = await fetchAll<Raw>('v_sales_cube', '*', ['month'], (q) => q.eq(by, id).gte('month', yearStart(month)).lte('month', `${month.slice(0, 4)}-12-01`))
+  const rows = await fetchAll<Raw>('v_sales_cube', '*', ['month', 'territory_id', 'product_id'], (q) => q.eq(by, id).gte('month', yearStart(month)).lte('month', `${month.slice(0, 4)}-12-01`))
+  const names = await lookup<{ id: number; name: string }>('products', 'id,name', [...new Set(rows.flatMap((r) => (numOrNull(r.product_id) === null ? [] : [Number(r.product_id)])))])
   return rows.flatMap((r) => {
     const m = text(r.month)
     if (!m) return []
     return [{
       month: m.slice(0, 10),
-      product: text(pick(r, ['product_name', 'product'])) ?? '—',
+      product: text(pick(r, ['product_name', 'product'])) ?? names.get(Number(r.product_id))?.name ?? '—',
       sales: numOrNull(pick(r, ['s_value', 'sales_value', 'sales', 'value'])) ?? 0,
       target: numOrNull(pick(r, ['t_value', 'target_value', 'target'])) ?? 0,
       units: numOrNull(pick(r, ['s_units', 'sales_units', 'units'])) ?? 0,
