@@ -6,7 +6,7 @@
 --      the manager of a district = the active DM holding most of its boxes with an open end; nobody = vacant (null).
 --      Somebody else covering the boxes (an NSM) leaves the position vacant.
 --   2. hire_manager_to_district: new manager (code + name) or an existing one, on every box of the district, one rebuild.
--- Safe to run again.
+-- Safe to run again. Applied 2026-12-23.
 -- =====================================================================
 create or replace function public.sync_district_managers()
 returns void language plpgsql security definer set search_path to 'public' as $$
@@ -40,14 +40,11 @@ begin
 end $$;
 revoke all on function public.trg_sync_district_managers() from public, anon, authenticated;
 
-drop trigger if exists sync_district_managers on manager_box;
-create trigger sync_district_managers after insert or update or delete on manager_box
+create or replace trigger sync_district_managers after insert or update or delete on manager_box
   for each statement execute function trg_sync_district_managers();
-drop trigger if exists sync_district_managers on managers;
-create trigger sync_district_managers after update of status, role_type on managers
+create or replace trigger sync_district_managers after update of status, role_type on managers
   for each statement execute function trg_sync_district_managers();
-drop trigger if exists sync_district_managers on box_district;
-create trigger sync_district_managers after insert or update or delete on box_district
+create or replace trigger sync_district_managers after insert or update or delete on box_district
   for each statement execute function trg_sync_district_managers();
 
 -- p_manager = an existing manager, or null + p_code / p_name for a new one (a resigned manager's code is re-activated).
