@@ -7,6 +7,7 @@ import { DateField, Field, FormDialog } from './FormDialog'
 import { isActiveOn, type Manager, type OrgView, type Rep } from '../../lib/api/org'
 import { rpc } from '../../lib/api/core'
 import { todayIso } from '../../lib/norm'
+import { nextDay } from '../../pages/personnel/positions'
 
 interface Base {
   org: OrgView
@@ -109,28 +110,85 @@ export function TransferDialog({ org, rep, open, onOpenChange, onDone }: Base & 
   )
 }
 
-/* --------------------------- Create manager --------------------------- */
-export function CreateManagerDialog({ open, onOpenChange, onDone }: Omit<Base, 'org'>) {
+/* ---------------------------- Hire manager ---------------------------- */
+const NO_AREA = 'none'
+
+/** Puts a new or an existing manager on an area (a district of a line): every box of the area is assigned at once. */
+export function HireManagerDialog({ org, open, onOpenChange, onDone, presetPosition }: Base & { presetPosition?: string }) {
+  const firstDayOf = (key: string | null) => {
+    const last = org.positions.find((p) => p.key === key)?.lastCovered
+    return last ? nextDay(last) : todayIso()
+  }
+  const [mode, setMode] = useState<'new' | 'existing'>('new')
+  const [area, setArea] = useState<string | null>(presetPosition ?? null)
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
-  const [hire, setHire] = useState('')
+  const [mgr, setMgr] = useState<string | null>(null)
+  const [date, setDate] = useState(firstDayOf(presetPosition ?? null))
+  const pos = org.positions.find((p) => p.key === area) ?? null
+  const areaOptions = useMemo<Option[]>(
+    () => [
+      ...org.positions.map((p) => ({ value: p.key, label: p.managerName ? `${p.name} (${p.managerName})` : p.title })),
+      ...(mode === 'new' ? [{ value: NO_AREA, label: 'No area yet' }] : []),
+    ],
+    [org, mode],
+  )
+  const dmOptions = useMemo(
+    () => org.managers.filter((m) => m.status === 'Active' && m.role_type === 'DM').map((m) => ({ value: String(m.id), label: m.name })).sort((a, b) => a.label.localeCompare(b.label)),
+    [org],
+  )
+  const pickArea = (v: string | null) => { setArea(v); setDate(firstDayOf(v)) }
+  const pickMode = (m: 'new' | 'existing') => { setMode(m); if (m === 'existing' && area === NO_AREA) setArea(null) }
+  const who = mode === 'new' ? name.trim() : dmOptions.find((o) => o.value === mgr)?.label ?? ''
   return (
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
       onDone={onDone}
-      title="Create manager"
-      description="Then assign the manager to boxes from the Managers tab."
-      submitLabel="Create"
-      disabled={!name.trim()}
+      title={pos ? `Hire manager: ${pos.name}` : 'Hire manager'}
+      description="The manager gets every box of the area from the first day."
+      submitLabel="Hire"
+      disabled={!who || !area}
       onSubmit={async () => {
-        await rpc('create_manager', { p_code: code.trim() || null, p_name: name.trim(), p_hire: hire || null })
-        return { message: `Manager ${name.trim()} created` }
+        if (!pos) {
+          await rpc('create_manager', { p_code: code.trim() || null, p_name: name.trim(), p_hire: date })
+          return { message: `Manager ${who} created` }
+        }
+        const r = await rpc<{ boxes: number }>('hire_manager_to_district', {
+          p_line: pos.lineId, p_district: pos.district, p_first_day: date,
+          p_manager: mode === 'existing' ? Number(mgr) : null,
+          p_code: mode === 'new' ? code.trim() || null : null,
+          p_name: mode === 'new' ? name.trim() : null,
+        })
+        return { message: `${who} assigned to ${pos.name} (${r.boxes} boxes)`, rebuiltFrom: date }
       }}
     >
-      <Field label="Code (optional)" htmlFor="m-code" hint="The employee code used in the visits file."><Input id="m-code" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
-      <Field label="Full name" htmlFor="m-name"><Input id="m-name" required value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <Field label="Hire date (optional)" htmlFor="m-hire"><Input id="m-hire" type="date" value={hire} onChange={(e) => setHire(e.target.value)} /></Field>
+      <div role="radiogroup" aria-label="Manager choice" className="flex gap-1 rounded-control bg-muted p-1">
+        {(['new', 'existing'] as const).map((m) => (
+          <Button key={m} type="button" size="sm" variant={mode === m ? 'outline' : 'ghost'} role="radio" aria-checked={mode === m} className="flex-1" onClick={() => pickMode(m)}>
+            {{ new: 'New manager', existing: 'Existing manager' }[m]}
+          </Button>
+        ))}
+      </div>
+      {mode === 'new' ? (
+        <>
+          <Field label="Code (optional)" htmlFor="m-code" hint="The employee code used in the visits file. A resigned manager's code brings them back."><Input id="m-code" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+          <Field label="Full name" htmlFor="m-name"><Input id="m-name" required value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        </>
+      ) : (
+        <Field label="Manager">
+          <Combobox allowAll={false} label="Manager" placeholder="Select a manager" options={dmOptions} value={mgr} onChange={setMgr} className="w-full" />
+        </Field>
+      )}
+      <Field label="Area" hint={pos?.managerName ? `Replaces ${pos.managerName} from the first day.` : undefined}>
+        <Combobox allowAll={false} label="Area" placeholder="Select an area" options={areaOptions} value={area} onChange={pickArea} className="w-full" />
+        {pos && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {pos.boxes.map((b) => <span key={b.id} className="rounded-full bg-accent px-2.5 py-1 text-xs text-accent-foreground">{b.name}</span>)}
+          </div>
+        )}
+      </Field>
+      <DateField id="m-date" label="First day" value={date} onChange={setDate} hint={pos?.lastCovered ? `The last manager left on ${pos.lastCovered}.` : undefined} />
     </FormDialog>
   )
 }
@@ -209,7 +267,7 @@ export function ResignManagerDialog({ manager, open, onOpenChange, onDone }: Omi
       onOpenChange={onOpenChange}
       onDone={onDone}
       title={`Resign ${manager.name}`}
-      description="All of this manager's boxes become Vacant manager and roll up to the NSM."
+      description="The area becomes Vacant and keeps its boxes; its sales roll up to the NSM until you hire another manager."
       submitLabel="Resign"
       variant="danger"
       onSubmit={async () => {

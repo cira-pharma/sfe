@@ -4,13 +4,13 @@ import { CheckCircle2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { Badge, Card, Skeleton } from '../../components/ui/misc'
 import { EmptyState, ErrorState } from '../../components/app/states'
-import { AssignManagerDialog, HireDialog } from '../../components/app/PersonnelActions'
+import { AssignManagerDialog, HireDialog, HireManagerDialog } from '../../components/app/PersonnelActions'
 import { useMonth } from '../../context/MonthContext'
 import { useAsync, type AsyncState } from '../../features/dashboard/useAsync'
 import { fetchVacantManagerBoxes, type Box, type OrgView, type VacantManagerBox } from '../../lib/api/org'
 import { districtLabel, groupVacantManagerBoxes } from './vacantManagers'
 
-type Dlg = { k: 'hire'; box: number } | { k: 'assign'; boxes: number[] } | null
+type Dlg = { k: 'hire'; box: number } | { k: 'assign'; boxes: number[] } | { k: 'hireManager'; position: string } | null
 
 function VacancyList({ title, boxes, org, action, onAction }: { title: string; boxes: Box[]; org: OrgView; action: string; onAction: (b: Box) => void }) {
   return (
@@ -91,7 +91,7 @@ function VacantDistrictRows({ line, district, boxes, onAssign }: { line: string;
         <td className="py-2 font-medium">{districtLabel(district)}</td>
         <td className="tnum py-2 text-muted-foreground">{boxes.length} box{boxes.length === 1 ? '' : 'es'}</td>
         <td className="py-2"><Badge tone="danger">District manager vacant</Badge></td>
-        <td className="px-4 py-2 text-right"><Button size="sm" onClick={() => onAssign(boxes.map((b) => b.box_id))}>Assign manager to district</Button></td>
+        <td className="px-4 py-2 text-right"><Button size="sm" onClick={() => onAssign(boxes.map((b) => b.box_id))}>Hire manager</Button></td>
       </tr>
       {boxes.map((b) => (
         <tr key={b.box_id} className="border-b last:border-0">
@@ -111,13 +111,19 @@ export default function VacanciesTab({ org, reload }: { org: OrgView; reload: ()
   const vacant = useAsync(`vacant-manager-boxes|${month}`, () => fetchVacantManagerBoxes(month))
   const noRep = useMemo(() => org.boxes.filter((b) => !org.repOfBox.has(b.id)), [org])
   const close = () => setDlg(null)
+  /** All the boxes of a vacant area: hire into the area. Anything else: assign box by box. */
+  const assign = (boxes: number[]) => {
+    const p = org.positions.find((x) => x.managerId === null && x.boxes.length === boxes.length && x.boxes.every((b) => boxes.includes(b.id)))
+    setDlg(p ? { k: 'hireManager', position: p.key } : { k: 'assign', boxes })
+  }
   return (
     <>
       <div className="grid gap-4 lg:grid-cols-2">
         <VacancyList title="Boxes with no rep" boxes={noRep} org={org} action="Hire rep" onAction={(b) => setDlg({ k: 'hire', box: b.id })} />
-        <NoManagerList state={vacant} onAssign={(boxes) => setDlg({ k: 'assign', boxes })} />
+        <NoManagerList state={vacant} onAssign={(boxes) => assign(boxes)} />
       </div>
       {dlg?.k === 'hire' && <HireDialog org={org} open onOpenChange={close} onDone={reload} presetBox={dlg.box} />}
+      {dlg?.k === 'hireManager' && <HireManagerDialog org={org} open onOpenChange={close} onDone={() => { reload(); vacant.reload() }} presetPosition={dlg.position} />}
       {dlg?.k === 'assign' && <AssignManagerDialog org={org} open onOpenChange={close} onDone={() => { reload(); vacant.reload() }} presetBoxes={dlg.boxes} />}
     </>
   )

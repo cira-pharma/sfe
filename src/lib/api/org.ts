@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchAll, rpc } from './core'
 import { monthStart, todayIso } from '../norm'
+import { buildPositions, type BoxDistrictRow, type DistrictManagerRow, type ManagerPosition } from '../../pages/personnel/positions'
 
 export interface Line { id: number; name: string }
 export interface Nsm { id: number; name: string }
 export interface LineNsm { id: number; line_id: number; nsm_id: number | null; valid_from: string; valid_to: string | null }
-export interface Manager { id: number; code: string | null; name: string; status: 'Active' | 'Resigned'; hire_date: string | null; resign_date: string | null }
+export interface Manager { id: number; code: string | null; name: string; status: 'Active' | 'Resigned'; hire_date: string | null; resign_date: string | null; role_type: string }
 export interface Rep { id: number; code: string; name: string; status: 'Active' | 'Resigned'; hire_date: string | null; resign_date: string | null }
 export interface Box { id: number; line_id: number; name: string }
 export interface Territory { id: number; line_id: number; name: string }
@@ -26,6 +27,8 @@ export interface OrgData {
   boxTerritory: BoxTerritory[]
   repBox: RepBox[]
   managerBox: ManagerBox[]
+  boxDistrict: BoxDistrictRow[]
+  districtManager: DistrictManagerRow[]
   targets: TargetRow[]
 }
 
@@ -34,21 +37,23 @@ export function isActiveOn(s: Span, day: string): boolean {
 }
 
 async function loadOrg(): Promise<OrgData> {
-  const [lines, nsms, lineNsm, managers, reps, boxes, territories, boxTerritory, repBox, managerBox, targets] =
+  const [lines, nsms, lineNsm, managers, reps, boxes, territories, boxTerritory, repBox, managerBox, boxDistrict, districtManager, targets] =
     await Promise.all([
       fetchAll<Line>('lines', 'id,name', ['id']),
       fetchAll<Nsm>('nsms', 'id,name', ['id']),
       fetchAll<LineNsm>('line_nsm', 'id,line_id,nsm_id,valid_from,valid_to', ['id']),
-      fetchAll<Manager>('managers', 'id,code,name,status,hire_date,resign_date', ['id']),
+      fetchAll<Manager>('managers', 'id,code,name,status,hire_date,resign_date,role_type', ['id']),
       fetchAll<Rep>('reps', 'id,code,name,status,hire_date,resign_date', ['id']),
       fetchAll<Box>('boxes', 'id,line_id,name', ['id']),
       fetchAll<Territory>('territories', 'id,line_id,name', ['id']),
       fetchAll<BoxTerritory>('box_territory', 'id,box_id,territory_id,valid_from,valid_to', ['id']),
       fetchAll<RepBox>('rep_box', 'id,rep_id,box_id,valid_from,valid_to', ['id']),
       fetchAll<ManagerBox>('manager_box', 'id,manager_id,box_id,valid_from,valid_to', ['id']),
+      fetchAll<BoxDistrictRow>('box_district', 'box_id,district', ['box_id']),
+      fetchAll<DistrictManagerRow>('district_manager', 'line_id,district,manager_id', ['line_id', 'district']),
       fetchAll<TargetRow>('call_rate_targets', 'box_id,shift,effective_from,target', ['box_id', 'shift', 'effective_from']),
     ])
-  return { lines, nsms, lineNsm, managers, reps, boxes, territories, boxTerritory, repBox, managerBox, targets }
+  return { lines, nsms, lineNsm, managers, reps, boxes, territories, boxTerritory, repBox, managerBox, boxDistrict, districtManager, targets }
 }
 
 /** Derived lookups for a given "as of" day (default today). */
@@ -67,6 +72,8 @@ export interface OrgView extends OrgData {
   boxOfTerritory: Map<number, Box>
   nsmOfLine: Map<number, Nsm>
   boxesOfManager: Map<number, Box[]>
+  /** One per district of a line; the vacant ones first. */
+  positions: ManagerPosition[]
   boxLabel: (id: number) => string
 }
 
@@ -120,7 +127,7 @@ function buildView(d: OrgData, asOf: string): OrgView {
   }
   return {
     ...d, asOf, lineById, boxById, repById, managerById, territoryById, nsmById, repOfBox, managerOfBox,
-    currentBoxOfRep, territoryCount, boxOfTerritory, nsmOfLine, boxesOfManager, boxLabel,
+    currentBoxOfRep, territoryCount, boxOfTerritory, nsmOfLine, boxesOfManager, positions: buildPositions(d), boxLabel,
   }
 }
 
