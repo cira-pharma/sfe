@@ -1,6 +1,7 @@
 // Run: npm run test:suspicious
 import assert from 'node:assert/strict'
 import * as s from '../src/features/reports/suspiciousMath.ts'
+import * as x from '../src/features/reports/suspiciousExport.ts'
 
 let n = 0
 const t = (name, fn) => { fn(); n++; console.log('ok -', name) }
@@ -71,8 +72,6 @@ t('changes: New, Repeated (consecutive months, up to 3 back) and Gone; no compar
   assert.equal(two.repeatedCount, 1, 'a rep with two points counts once')
   const base = { severities: ['High', 'Medium', 'Low'], search: '', lineId: null, managerId: null }
   assert.deepEqual(s.filterClusters(cur, { ...base, onlyReps: s.newReps(c) }).map((r) => r.rep_id), [8, 36])
-  assert.equal(s.summaryRow(cluster(), { ...names, change: 'New' })['Vs previous period'], 'New')
-  assert.equal('Vs previous period' in s.summaryRow(cluster(), names), false)
 })
 
 t('severity chip: colors, the left-border color of the expanded card, and the reason on hover', () => {
@@ -104,8 +103,6 @@ t('visit dates: newest first by date then time, chips "07 Sep 19:40", the Excel 
   assert.deepEqual(o.map((v) => `${v.d} ${v.t}`), ['2026-09-30 23:15', '2026-09-12 20:00', '2026-09-07 19:40', '2026-09-07 09:05', '2026-09-07 null'])
   assert.equal(s.visitChip(v('2026-09-07', '19:40')), '07 Sep 19:40')
   assert.equal(s.visitChip(v('2026-09-07', null)), '07 Sep')
-  assert.equal(s.visitDatesCell(log), '30/09 23:15; 12/09 20:00; 07/09 19:40; 07/09 09:05; 07/09')
-  assert.equal(s.visitDatesCell(null), '')
   assert.deepEqual(s.orderedVisits([v('2026-10-05', '10:00'), v('2026-09-30', '10:00'), v('2026-10-26', '10:00')]).map((x) => x.d), ['2026-10-26', '2026-10-05', '2026-09-30']) // month change sorts correctly
   assert.equal(s.orderedVisits([v('2026-10-05', '10:00'), v('2026-10-07', '20:46', true, 'Ahmed Niazi')])[0].mgr, 'Ahmed Niazi') // Double stays on its own visit
   assert.deepEqual(log[0], v('2026-09-12', '20:00'), 'the input is not reordered')
@@ -179,29 +176,29 @@ t('day strip: only the days of the selected month, weekday columns (Saturday fir
   assert.equal(weeks.flat().filter(Boolean).length, 30)
 })
 
-t('Excel rows: Summary has month, line, manager and the resigned text; Detail has one row per account with ascending visit dates', () => {
-  const c = cluster({ rep_status: 'Resigned', resign_date: '2026-09-10' })
-  const sr = s.summaryRow(c, names)
-  assert.deepEqual([sr.Period, sr.Severity, sr.Line, sr.Manager, sr['Medical Rep'], sr['Rep code'], sr.Status], ['2026-09', 'High', 'CIRA 1', 'Mona Ali', 'Rep One', '1C0001', 'Resigned 10 Sep 2026'])
-  assert.deepEqual([sr.Accounts, sr['Accounts PM'], sr['Accounts AM'], sr.Doctors, sr.Visits, sr['Visit days'], sr['% of rep visits']], [26, 20, 8, 40, 130, 20, 38.5])
-  assert.deepEqual([sr['Double visits'], sr['Single visits'], sr['% Double'], sr['Managers who joined']], [13, 117, 10, 'Ahmed Niazi'])
-  assert.deepEqual([sr['Accounts registered at the point'], sr['Visits registered at the point'], sr['Accounts visited from far'], sr['Visits from far']], [22, 118, 4, 12])
-  assert.deepEqual([sr['Point latitude'], sr['Point longitude']], [30.123, 31.456])
-  assert.deepEqual(Object.keys(sr).slice(0, 5), ['Period', 'Severity', 'Line', 'Manager', 'Medical Rep'])
-  const dr = s.detailRows(cluster(), names, [
-    clinic({ account_name: 'Few', visits: 2 }),
-    clinic({ account_name: 'Many', account_ext_id: '77', visits: 9, double_visits: 1, single_visits: 8, visit_log: [v('2026-09-12', '20:00'), v('2026-09-07', '19:40', true, 'Ahmed Niazi')], avg_deviation_m: 5200 }),
-  ])
-  assert.deepEqual(dr.map((r) => r['Account name']), ['Many', 'Few'])
-  assert.deepEqual(Object.keys(dr[0]), ['Period', 'Severity', 'Line', 'Manager', 'Medical Rep', 'Rep code', 'Account ID', 'Account name', 'Type', 'Shift', 'Doctors', 'Visits', 'Double visits', 'Single visits', 'Visit dates', 'Double visit dates', 'First visit', 'Last visit', 'Avg deviation (m)', 'Pattern', 'Account latitude', 'Account longitude', 'Point latitude', 'Point longitude'])
-  assert.equal(dr[0]['Visit dates'], '12/09 20:00; 07/09 19:40')
-  assert.equal(dr[0]['Double visit dates'], '07/09 19:40 (Ahmed Niazi)')
-  assert.equal(dr[1]['Double visit dates'], '')
-  assert.equal(dr[0]['Account ID'], '77')
-  assert.equal(dr[0].Pattern, 'Visit logged here, account ~5.2 km away')
-  assert.equal(dr[1].Pattern, 'Account registered at this point')
-  assert.deepEqual([dr[1]['Account latitude'], dr[1]['Point longitude']], [30.1231, 31.456])
-  assert.equal(s.exportFileName({ from: '2026-09-01', to: '2026-09-30' }), 'Suspicious_Cases_2026-09.xlsx')
+t('Excel: one row per rep and account, the sample layout, dates newest first and once a day, the direct manager apart from other managers', () => {
+  const log = [v('2026-10-11', '10:00', true, 'Mona Ali'), v('2026-10-11', '10:05', true, 'Mona Ali'), v('2026-11-22', '10:00', true, 'Other First'), v('2026-10-12', '10:00', true, 'Other First'), v('2026-10-03', '09:00'), v('2026-11-01', '09:00'), v('2026-11-01', '09:10')]
+  const a = clinic({ account_key: '3:1184', account_ext_id: '1184', account_name: 'Hospital', acc_type_code: 'H', shift_group: 'AM', visits: 7, visit_log: log })
+  const again = clinic({ account_key: '3:1184', account_ext_id: '1184', account_name: 'Hospital', visits: 1, visit_log: [v('2026-11-15', '09:00')] })
+  // 22 Nov: two managers joined and the log names the other one, but the direct manager has a visit there that day
+  const extras = new Map([['3:1184', { territory: 'Kalubia 1', brick: 'Banha - Atreeb', managerDays: new Set(['2026-11-22', '2026-10-11']) }]])
+  const item = { cluster: cluster(), line: 'CIRA 3', manager: 'Mona Ali', extras }
+  const sheet = x.suspiciousSheet([{ ...item, accounts: [a] }, { ...item, accounts: [again] }])
+  assert.equal(sheet.name, 'Detail')
+  assert.equal(sheet.cells.length, 2, 'the same account at two points of a rep is one row')
+  const [head, row] = sheet.cells.map((r) => r.map((c) => c.v))
+  assert.deepEqual(head.slice(0, 12), ['Line', 'Manager', 'Medical Rep', 'Account ID', 'Account name', 'Territory', 'Brick', 'Type', 'Shift', 'Account latitude', 'Account longitude', 'Medical Rep Direct Visits'])
+  assert.equal(head[15], 'Direct Manager Double Visits')
+  assert.equal(head[23], 'Other Manager Double Visits')
+  assert.deepEqual(row.slice(0, 11), ['CIRA 3', 'Mona Ali', 'Rep One', '1184', 'Hospital', 'Kalubia 1', 'Banha - Atreeb', 'H', 'AM', 30.1231, 31.4562])
+  assert.deepEqual(row.slice(11, 15), ['2026-11-15', '2026-11-01', '2026-10-03'].map(x.excelDay).concat(null))
+  assert.deepEqual(row.slice(15, 18), [46348, 46306, null], 'the serials of 22 Nov and 11 Oct in the sample file')
+  assert.deepEqual(row.slice(23, 25), [x.excelDay('2026-10-12'), null])
+  assert.deepEqual(sheet.merges.map((m) => [m.s.c, m.e.c]), [[11, 14], [15, 22], [23, 26]])
+  assert.equal(x.suspiciousSheet([{ ...item, accounts: [again] }]).merges.length, 2, 'no third group without another manager')
+  assert.equal(x.exportAccountKey(3, '1184', 'x'), '3:1184')
+  assert.equal(x.exportAccountKey(null, null, 'Clinic'), ':Clinic')
+  assert.equal(x.repFileName('Suspicious_Cases_2026-11.xlsx', 'Sara  Mohamed'), 'Suspicious_Cases_Sara_Mohamed_2026-11.xlsx')
 })
 
 t('the disclaimer, the empty state and the wording', () => {
@@ -242,7 +239,6 @@ t('Double / Single: the visit type keeps the points with such visits; % Double; 
   assert.equal(s.pctDouble(0, 0), 0)
   assert.equal(s.visitTooltip(v('2026-10-07', '20:46', true, 'Ahmed Niazi')), 'Double visit with Ahmed Niazi')
   assert.equal(s.visitTooltip(v('2026-10-07', '20:46')), 'Single visit')
-  assert.equal(s.doubleDatesCell([v('2026-10-07', '20:46', true, 'Ahmed Niazi'), v('2026-10-05', '19:00'), v('2026-10-03', '21:00', true, null)]), '07/10 20:46 (Ahmed Niazi); 03/10 21:00')
 })
 
 t('range: inclusive To becomes the exclusive p_to, days counted, whole month detected', () => {
@@ -332,7 +328,6 @@ t('date and time formatting: null, empty, timestamps and HH:MM:SS never go throu
   assert.equal(s.visitChip({ d: '2026-10-07', t: '23:15:00', dbl: false, mgr: null }), '07 Oct 23:15')
   assert.equal(s.visitChip({ d: '2026-10-07', t: null, dbl: false, mgr: null }), '07 Oct')
   assert.equal(s.visitChip({ d: '', t: null, dbl: false, mgr: null }), '')
-  assert.equal(s.visitExcel({ d: '2026-10-07', t: '23:15:00', dbl: false, mgr: null }), '07/10 23:15')
   assert.equal(s.isNight('23:15:00'), true); assert.equal(s.isNight('x'), false); assert.equal(s.isNight(null), false)
   assert.equal(s.resignedBadge('Resigned', null).text, 'Resigned')
   assert.equal(s.resignedBadge('Resigned', 'junk').text, 'Resigned ')
@@ -341,12 +336,10 @@ t('date and time formatting: null, empty, timestamps and HH:MM:SS never go throu
 t('real RPC shapes with null dates and HH:MM:SS times feed the view model and Excel rows without throwing', () => {
   const c = cluster({ first_visit: null, last_visit: null, resign_date: null, rep_status: 'Resigned' })
   const d = clinic({ first_visit: null, last_visit: null, visit_log: [{ d: '2026-10-03', t: '23:15:00', dbl: true, mgr: null }, { d: '2026-10-02', t: null, dbl: false, mgr: null }] })
-  assert.doesNotThrow(() => { s.summaryRow(c, names); s.detailRows(c, names, [d]); s.buildDayStrip([d], '2026-10-01', '2026-11-01'); s.stripWeeks(s.buildDayStrip([d], '2026-10-01', '2026-11-01')) })
-  assert.equal(s.detailRows(c, names, [d])[0]['Visit dates'], '03/10 23:15; 02/10')
+  assert.doesNotThrow(() => { s.buildDayStrip([d], '2026-10-01', '2026-11-01'); s.stripWeeks(s.buildDayStrip([d], '2026-10-01', '2026-11-01')) })
   const strip = s.buildDayStrip([d], '2026-10-01', '2026-11-01')
   assert.equal(strip.length, 31); assert.equal(strip[2].night, 1)
   assert.deepEqual(s.buildDayStrip([d], '', ''), [])
-  assert.equal(s.summaryRow(c, names)['First visit'], '')
   const cmp = s.classifyChanges([c], [[cluster({ rep_id: 9 })]])
   assert.ok(cmp)
 })

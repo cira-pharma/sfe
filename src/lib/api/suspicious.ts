@@ -1,6 +1,7 @@
 import { supabase } from '../supabase'
 import { fetchAll, rpc } from './core'
-import { monthRange, monthsBetween, shiftParams, type AccountRow, type Cluster, type Severity, type Shift, type VisitType } from '../../features/reports/suspiciousMath'
+import { exportAccountKey, type AccountExtra } from '../../features/reports/suspiciousExport'
+import { addDays, monthRange, monthsBetween, shiftParams, type AccountRow, type Cluster, type Severity, type Shift, type VisitType } from '../../features/reports/suspiciousMath'
 
 type Raw = Record<string, unknown>
 const num = (v: unknown): number => Number(v ?? 0)
@@ -31,6 +32,29 @@ export async function fetchSuspiciousDetail(rep: number, lat: number, lng: numbe
     pattern: textOrNull(r.pattern),
     visit_log: Array.isArray(r.visit_log) ? (r.visit_log as Raw[]).map((v) => ({ d: strOrNull(v.d) ?? '', t: v.t == null ? null : String(v.t).slice(0, 5), dbl: v.dbl === true, mgr: textOrNull(v.mgr) })).filter((v) => v.d !== '') : [],
   }))
+}
+
+/** For the Excel: territory and brick of every account the rep visited in the range (latest visit wins), and the days the direct manager was on it. `to` is exclusive. */
+export async function fetchSuspiciousExtras(rep: number, manager: number | null, from: string, to: string): Promise<Map<string, AccountExtra>> {
+  const lastDay = addDays(to, -1)
+  const COLS = 'id,visit_date,account_type_id,account_ext_id,account_raw'
+  const read = (cols: string, owner: 'rep_id' | 'manager_id', id: number) => fetchAll<Raw>('visits', cols, ['visit_date', 'id'], (q) => q.eq(owner, id).gte('visit_date', from).lte('visit_date', lastDay))
+  const [own, mgr, territories] = await Promise.all([
+    read(`${COLS},territory_id,territory_raw,brick_raw`, 'rep_id', rep),
+    manager === null ? Promise.resolve([]) : read(COLS, 'manager_id', manager),
+    fetchAll<Raw>('territories', 'id,name', ['id']),
+  ])
+  const names = new Map(territories.map((t) => [Number(t.id), String(t.name)]))
+  const key = (r: Raw) => exportAccountKey(numOrNull(r.account_type_id), textOrNull(r.account_ext_id), textOrNull(r.account_raw))
+  const out = new Map<string, AccountExtra>()
+  for (const r of own) {
+    const e = out.get(key(r)) ?? { territory: '', brick: '', managerDays: new Set<string>() }
+    e.territory = names.get(num(r.territory_id)) || textOrNull(r.territory_raw) || e.territory
+    e.brick = textOrNull(r.brick_raw) || e.brick
+    out.set(key(r), e)
+  }
+  for (const r of mgr) out.get(key(r))?.managerDays.add(String(r.visit_date).slice(0, 10))
+  return out
 }
 
 async function visitDateEdge(ascending: boolean, from?: string, to?: string): Promise<string | null> {

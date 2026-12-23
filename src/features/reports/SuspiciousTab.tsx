@@ -4,14 +4,15 @@ import { FileSpreadsheet, MapPin, Moon, RefreshCw, Search, X } from 'lucide-reac
 import { toast } from 'sonner'
 import { Button } from '../../components/ui/button'
 import { Card, Input, Skeleton } from '../../components/ui/misc'
-import { downloadXlsxTables } from '../../lib/xlsxExport'
-import { fetchSuspiciousClusters, fetchSuspiciousDetail, fetchSuspiciousNames, fetchVisitMonths } from '../../lib/api/suspicious'
+import { downloadXlsxGrid } from '../../lib/xlsxExport'
+import { fetchSuspiciousClusters, fetchSuspiciousDetail, fetchSuspiciousExtras, fetchSuspiciousNames, fetchVisitMonths } from '../../lib/api/suspicious'
 import { cn } from '../../lib/utils'
 import { useAsync } from '../dashboard/useAsync'
+import { repFileName, suspiciousSheet, type AccountExtra } from './suspiciousExport'
 import {
-  BUSY_DAY_VISITS, CHIPS_BEFORE_TOGGLE, DEFAULT_SEVERITIES, DEFAULT_SHIFT, DISCLAIMER, MIN_ACCOUNTS, NO_CASES, SHIFT_LABEL, STRIP_WEEKDAYS, buildDayStrip, buildMonthOptions, changeLabel, classifyChanges, clusterKey, detailRows, exportFileName, fmtDate, fmtPctPoints,
+  BUSY_DAY_VISITS, CHIPS_BEFORE_TOGGLE, DEFAULT_SEVERITIES, DEFAULT_SHIFT, DISCLAIMER, MIN_ACCOUNTS, NO_CASES, SHIFT_LABEL, STRIP_WEEKDAYS, buildDayStrip, buildMonthOptions, changeLabel, classifyChanges, clusterKey, exportFileName, fmtDate, fmtPctPoints,
   filterClusters, isMonth, mapsUrl, nameOrId, newReps, orderedVisits, patternChip, pctDouble, pickMonth, readingNote, resignedBadge, severityChip, severityReason, stripWeeks, summarize,
-  summaryRow, visitChip, visitTooltip, comparisonPeriods, exactMonth, monthToRange, rangeDays, rangeLabel, rangeText, rangeToRpc, validateRange,
+  visitChip, visitTooltip, comparisonPeriods, exactMonth, monthToRange, rangeDays, rangeLabel, rangeToRpc, validateRange,
   type AccountRow, type Cluster, type DateRange, type MonthOption, type Severity, type Shift, type VisitType,
 } from './suspiciousMath'
 
@@ -85,7 +86,7 @@ function DayStrip({ detail, range }: { detail: AccountRow[]; range: DateRange })
 }
 
 /** The card under a row: it carries the severity color on its left border and a header with the rep, so it cannot be mistaken for the next row. */
-function DetailCard({ c, state, range, managerName, onClose }: { c: Cluster; state: DetailState | undefined; range: DateRange; managerName: string; onClose: () => void }) {
+function DetailCard({ c, state, range, managerName, exporting, onExport, onClose }: { c: Cluster; state: DetailState | undefined; range: DateRange; managerName: string; exporting: boolean; onExport: () => void; onClose: () => void }) {
   const sev = severityChip(c.severity)
   const data = useMemo(() => [...(state?.data ?? [])].sort((a, b) => b.visits - a.visits || a.account_name.localeCompare(b.account_name)), [state?.data])
   return (
@@ -95,6 +96,7 @@ function DetailCard({ c, state, range, managerName, onClose }: { c: Cluster; sta
         <span className="text-muted-foreground">{c.rep_code} · Manager: {managerName || '–'}</span>
         <span className="tnum text-muted-foreground">{c.cell_lat}, {c.cell_lng}</span>
         <a href={mapsUrl(c.cell_lat, c.cell_lng)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 rounded-control border bg-card px-2.5 py-1 text-sm font-medium hover:bg-muted"><MapPin className="h-4 w-4" aria-hidden /> Open in Google Maps</a>
+        <button type="button" disabled={exporting} title="Excel of this rep only" onClick={onExport} className="inline-flex items-center gap-1 rounded-control border bg-card px-2.5 py-1 text-sm font-medium hover:bg-muted disabled:opacity-50"><FileSpreadsheet className="h-4 w-4" aria-hidden /> {exporting ? 'Preparing…' : 'Excel for this rep'}</button>
         <button type="button" aria-label="Close" onClick={onClose} className="ml-auto inline-flex items-center gap-1 rounded-control border px-2 py-1 text-xs hover:bg-muted"><X className="h-3.5 w-3.5" aria-hidden /> Close</button>
       </div>
       {!state || state.loading ? (
@@ -221,7 +223,6 @@ export function SuspiciousTab() {
   const rows = useMemo(() => filterClusters(all, { severities, search, lineId, managerId, visitType, onlyReps: newOnly && comparison ? newSet : null }), [all, severities, search, lineId, managerId, visitType, newOnly, comparison, newSet])
   const goneRows = useMemo(() => (comparison ? filterClusters(comparison.gone, { severities: SEVERITIES, search, lineId, managerId }) : []), [comparison, search, lineId, managerId])
   const kpis = useMemo(() => summarize(rows), [rows])
-  const changeOf = (c: Cluster): string => (comparison ? changeLabel(comparison.byRep.get(c.rep_id), monthly) : '')
   const lineOptions = useMemo(() => [...new Set(all.map((r) => r.line_id).filter((x): x is number => x !== null))].map((id) => [id, lineName(id)] as const).sort((a, b) => a[1].localeCompare(b[1])), [all, lineName])
   const managerOptions = useMemo(() => [...new Set(all.filter((r) => lineId === null || r.line_id === lineId).map((r) => r.manager_id).filter((x): x is number => x !== null))].map((id) => [id, mgrName(id)] as const).sort((a, b) => a[1].localeCompare(b[1])), [all, lineId, mgrName])
 
@@ -252,21 +253,24 @@ export function SuspiciousTab() {
     setOpen(key)
   }
 
-  const exportXlsx = async () => {
+  /** The Excel of the cases on screen (after the filters): every rep, or one rep with all the points listed for that rep. */
+  const exportXlsx = async (rep?: Cluster) => {
     setExporting(true)
     try {
-      const ordered = [...rows]
+      const ordered = rep ? rows.filter((r) => r.rep_id === rep.rep_id) : [...rows]
       const detailByKey = new Map<string, AccountRow[]>()
-      const queue = [...ordered]
-      const worker = async () => {
-        for (let c = queue.shift(); c; c = queue.shift()) detailByKey.set(clusterKey(c), details.get(clusterKey(c))?.data ?? (await fetchSuspiciousDetail(c.rep_id, c.cell_lat, c.cell_lng, from, to, shift, visitType)))
-      }
+      const extrasByRep = new Map<string, Map<string, AccountExtra>>()
+      const repKey = (c: Cluster) => `${c.rep_id}|${c.manager_id}`
+      const jobs = [
+        ...ordered.map((c) => async () => { detailByKey.set(clusterKey(c), details.get(clusterKey(c))?.data ?? (await fetchSuspiciousDetail(c.rep_id, c.cell_lat, c.cell_lng, from, to, shift, visitType))) }),
+        ...[...new Map(ordered.map((c) => [repKey(c), c])).values()].map((c) => async () => { extrasByRep.set(repKey(c), await fetchSuspiciousExtras(c.rep_id, c.manager_id, from, to)) }),
+      ]
+      const worker = async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job() }
       await Promise.all([worker(), worker(), worker()])
-      const nm = (c: Cluster) => ({ period: rangeText(range), line: lineName(c.line_id), manager: mgrName(c.manager_id), ...(comparison ? { change: changeOf(c) } : {}) })
-      await downloadXlsxTables(exportFileName(range), [
-        { name: 'Summary', rows: ordered.map((c) => summaryRow(c, nm(c))) },
-        { name: 'Detail', rows: ordered.flatMap((c) => detailRows(c, nm(c), detailByKey.get(clusterKey(c)) ?? [])) },
-      ])
+      const sheet = suspiciousSheet(ordered.map((c) => ({
+        cluster: c, line: lineName(c.line_id), manager: mgrName(c.manager_id), accounts: detailByKey.get(clusterKey(c)) ?? [], extras: extrasByRep.get(repKey(c)) ?? new Map<string, AccountExtra>(),
+      })))
+      await downloadXlsxGrid(rep ? repFileName(exportFileName(range), rep.rep_name) : exportFileName(range), sheet)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Export failed')
     } finally {
@@ -399,7 +403,7 @@ export function SuspiciousTab() {
                       <td className="whitespace-nowrap px-2 py-1.5 text-xs leading-tight"><div>{fmtDate(c.first_visit)}</div><div className="text-muted-foreground">{fmtDate(c.last_visit)}</div></td>
                     </tr>
                     {isOpen && (
-                      <tr className="bg-muted/40"><td colSpan={COLS} className="px-3 pb-4 pt-1"><DetailCard c={c} state={details.get(key)} range={range} managerName={mgrName(c.manager_id)} onClose={() => setOpen(null)} /></td></tr>
+                      <tr className="bg-muted/40"><td colSpan={COLS} className="px-3 pb-4 pt-1"><DetailCard c={c} state={details.get(key)} range={range} managerName={mgrName(c.manager_id)} exporting={exporting} onExport={() => void exportXlsx(c)} onClose={() => setOpen(null)} /></td></tr>
                     )}
                   </Fragment>
                 )

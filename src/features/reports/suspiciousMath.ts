@@ -163,12 +163,6 @@ export function orderedVisits(log: VisitStamp[] | null | undefined): VisitStamp[
 }
 /** "07 Sep 19:40" (the chip). */
 export const visitChip = (v: VisitStamp): string => { const d = fmtDate(v.d) ? `${v.d.slice(8, 10)} ${MON[Number(v.d.slice(5, 7)) - 1]}` : ''; return `${d}${d && fmtTime(v.t) ? ' ' : ''}${fmtTime(v.t)}` }
-/** "07/09 19:40" (the Excel cell). */
-export const visitExcel = (v: VisitStamp): string => `${(v.d ?? '').slice(8, 10)}/${(v.d ?? '').slice(5, 7)}${fmtTime(v.t) ? ` ${fmtTime(v.t)}` : ''}`
-export const visitDatesCell = (log: VisitStamp[] | null | undefined): string => orderedVisits(log).map(visitExcel).join('; ')
-/** The Double visits only, with the manager: "07/10 20:46 (Ahmed Niazi)". */
-export const doubleDatesCell = (log: VisitStamp[] | null | undefined): string =>
-  orderedVisits(log).filter((v) => v.dbl).map((v) => `${visitExcel(v)}${v.mgr ? ` (${v.mgr})` : ''}`).join('; ')
 /** The hover text of a visit chip: the manager of a Double, "Single visit" otherwise. */
 export const visitTooltip = (v: VisitStamp): string => (v.dbl ? `Double visit${v.mgr ? ` with ${v.mgr}` : ''}` : 'Single visit')
 /** Percent of Double visits (0 when there are no visits), one decimal. */
@@ -315,32 +309,6 @@ export function stripWeeks(days: StripDay[]): (StripDay | null)[][] {
   return weeks
 }
 
-/* ------------------------------ Excel rows ------------------------------ */
-type Cell = string | number | null
-export interface RowNames { period: string; line: string; manager: string; /** Against the previous period ('' when there is no comparison). */ change?: string }
-const repStatus = (c: Cluster): string => { const rb = resignedBadge(c.rep_status, c.resign_date); return rb.show ? rb.text : c.rep_status ?? '' }
-/** The main table, same columns. */
-export function summaryRow(c: Cluster, n: RowNames): Record<string, Cell> {
-  return {
-    Period: n.period, Severity: c.severity, Line: n.line, Manager: n.manager, 'Medical Rep': c.rep_name, 'Rep code': c.rep_code, Status: repStatus(c),
-    Accounts: c.accounts, 'Accounts PM': c.accounts_pm, 'Accounts AM': c.accounts_am, Doctors: c.doctors, Visits: c.visits, 'Visit days': c.visit_days,
-    'Double visits': c.double_visits, 'Single visits': c.single_visits, '% Double': pctDouble(c.double_visits, c.visits), 'Managers who joined': c.managers_joined,
-    '% of rep visits': c.pct_of_rep_visits,
-    'Accounts registered at the point': c.accounts_registered_here, 'Visits registered at the point': c.visits - c.visits_far,
-    'Accounts visited from far': c.accounts_far, 'Visits from far': c.visits_far, 'Night visits': c.night_visits, 'Other reps at the point': c.other_reps_at_cell,
-    'First visit': c.first_visit ?? '', 'Last visit': c.last_visit ?? '', 'Point latitude': c.cell_lat, 'Point longitude': c.cell_lng,
-    ...(n.change === undefined ? {} : { 'Vs previous period': n.change }),
-  }
-}
-/** One row per account of a rep and point. */
-export function detailRows(c: Cluster, n: RowNames, detail: AccountRow[]): Record<string, Cell>[] {
-  return [...detail].sort((a, b) => b.visits - a.visits || a.account_name.localeCompare(b.account_name)).map((d) => ({
-    Period: n.period, Severity: c.severity, Line: n.line, Manager: n.manager, 'Medical Rep': c.rep_name, 'Rep code': c.rep_code,
-    'Account ID': d.account_ext_id ?? '', 'Account name': d.account_name, Type: d.acc_type_code ?? '', Shift: d.shift_group ?? '', Doctors: d.doctors,
-    Visits: d.visits, 'Double visits': d.double_visits, 'Single visits': d.single_visits, 'Visit dates': visitDatesCell(d.visit_log), 'Double visit dates': doubleDatesCell(d.visit_log),
-    'First visit': d.first_visit ?? '', 'Last visit': d.last_visit ?? '', 'Avg deviation (m)': d.avg_deviation_m, Pattern: patternChip(d.avg_deviation_m).label,
-    'Account latitude': d.acc_lat, 'Account longitude': d.acc_lng, 'Point latitude': c.cell_lat, 'Point longitude': c.cell_lng,
-  }))
-}
+/* ------------------------------ Excel file ------------------------------ */
 /** Suspicious_Cases_YYYY-MM.xlsx for a whole month, else Suspicious_Cases_<from>_<to>.xlsx. */
 export const exportFileName = (r: DateRange): string => { const m = exactMonth(r); return m ? `Suspicious_Cases_${m}.xlsx` : `Suspicious_Cases_${r.from}_${r.to}.xlsx` }
