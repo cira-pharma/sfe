@@ -6,7 +6,7 @@ import { useDateRange } from '../../context/DateRangeContext'
 import { periodLabel } from '../../lib/dateRange'
 import { kpiTone, toneText, type Tone } from '../../lib/kpi'
 import {
-  fetchCompanyKpiYear, fetchJointFor, fetchLastVisitDay, fetchRepCoachingFull, fetchRepDays, fetchRepKpiYear, fetchRepLeaves, fetchRepsSalesAch, fetchRepSpecMix, fetchRepVisitsLite,
+  fetchCompanyKpiYear, fetchJointFor, fetchRepCoachingFull, fetchRepDays, fetchRepKpiYear, fetchRepLeaves, fetchRepsSalesAch, fetchRepSpecMix, fetchRepVisitsLite,
   fetchSalesCube, fetchSalesMonthList, lastDayOf, yearMonths, yearStart, type DaySlot, type RepMonthKpi,
 } from '../../lib/api/profile'
 import { cn } from '../../lib/utils'
@@ -26,17 +26,15 @@ const ytdRow = (k: RepMonthKpi): YtdKpiMonth => k
 
 const DAY_BG: Record<string, string> = { worked: 'var(--st-worked)', leave: 'var(--st-leave)', office_work: 'var(--st-ow)', activity: 'var(--st-activity)', missing: 'var(--st-missing)' }
 const DAY_TEXT: Record<string, string> = { worked: 'Worked', leave: 'Leave', office_work: 'Office work', activity: 'Activity', missing: 'Missing' }
-const WAITING = 'repeating-linear-gradient(45deg, hsl(var(--muted-foreground) / .45) 0 2px, transparent 2px 4px)'
 
-/** Month calendar, AM bar over PM bar. A missing slot after the last uploaded visit day is shown as "not uploaded". */
-function DayGrid({ slots, from, lastUpload }: { slots: DaySlot[]; from: string; lastUpload: string | null }) {
+/** Month calendar, AM bar over PM bar. Days whose visits are not uploaded yet have no slots (SQL 127), so the grid stops before them. */
+function DayGrid({ slots, from }: { slots: DaySlot[]; from: string }) {
   const by = new Map(slots.map((s) => [`${s.day}|${s.shift}`, s]))
   const last = slots.reduce((a, s) => (s.day > a ? s.day : a), from)
   const list: string[] = []
   for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${last}T00:00:00Z`); t += 86400000) list.push(new Date(t).toISOString().slice(0, 10))
   const lead = (new Date(`${from}T00:00:00Z`).getUTCDay() + 1) % 7 // the week starts on Saturday
-  const waiting = (s: DaySlot) => s.status === 'missing' && lastUpload !== null && s.day > lastUpload
-  const used = [...Object.keys(DAY_TEXT)].filter((k) => slots.some((s) => s.status === k && !waiting(s)))
+  const used = [...Object.keys(DAY_TEXT)].filter((k) => slots.some((s) => s.status === k))
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground">
@@ -47,15 +45,14 @@ function DayGrid({ slots, from, lastUpload }: { slots: DaySlot[]; from: string; 
             <div className="tnum leading-4">{Number(d.slice(8))}</div>
             {(['AM', 'PM'] as const).map((sh) => {
               const s = by.get(`${d}|${sh}`)
-              const label = !s ? 'off' : waiting(s) ? 'visits not uploaded yet' : `${(DAY_TEXT[s.status] ?? s.status).toLowerCase()}${s.visits ? `, ${s.visits} visits` : ''}`
-              return <div key={sh} role="img" aria-label={`${d} ${sh}: ${label}`} title={`${dayText(d)} ${sh}: ${label}`} className={cn('mt-0.5 h-2 rounded-sm', !s && 'bg-muted')} style={s ? { background: waiting(s) ? WAITING : DAY_BG[s.status] } : undefined} />
+              const label = !s ? 'off' : `${(DAY_TEXT[s.status] ?? s.status).toLowerCase()}${s.visits ? `, ${s.visits} visits` : ''}`
+              return <div key={sh} role="img" aria-label={`${d} ${sh}: ${label}`} title={`${dayText(d)} ${sh}: ${label}`} className={cn('mt-0.5 h-2 rounded-sm', !s && 'bg-muted')} style={s ? { background: DAY_BG[s.status] } : undefined} />
             })}
           </div>
         ))}
       </div>
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
         {used.map((k) => <span key={k} className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: DAY_BG[k] }} />{DAY_TEXT[k]}</span>)}
-        {slots.some(waiting) && <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: WAITING }} />Not uploaded yet</span>}
       </div>
     </div>
   )
@@ -84,7 +81,6 @@ export function RepOverview({ repId, managerId, month, teamIds, onCoaching }: { 
   })
   const coachQ = useAsync(`prof:coachfull:${repId}:${managerId ?? 0}:${k}`, () => (end ? fetchRepCoachingFull(repId, managerId, start, end) : Promise.resolve(null)))
   const daysQ = useAsync(`prof:days:${repId}:${range.from}:${range.to}`, () => fetchRepDays(repId, range.from, range.to))
-  const uploadQ = useAsync('prof:lastvisitday', fetchLastVisitDay)
   const visitsQ = useAsync(`prof:visitslite:${repId}:${range.from}:${range.to}`, () => fetchRepVisitsLite(repId, range.from, range.to))
   const jointQ = useAsync(`prof:joint:rep:${repId}:${month}`, () => fetchJointFor('rep', repId, month))
   const mixQ = useAsync(`prof:mix:${repId}:${month}`, () => fetchRepSpecMix(repId, month))
@@ -278,7 +274,7 @@ export function RepOverview({ repId, managerId, month, teamIds, onCoaching }: { 
         </InfoCard>
 
         <InfoCard icon={CalendarDays} title="Days and attendance" sub={`${periodLabel(range.from, range.to)}, AM over PM`}>
-          <Body state={daysQ} empty={(d) => (d.length === 0 ? 'No working slots in this period.' : null)}>{(d) => <DayGrid slots={d} from={range.from} lastUpload={uploadQ.data} />}</Body>
+          <Body state={daysQ} empty={(d) => (d.length === 0 ? 'No working slots in this period.' : null)}>{(d) => <DayGrid slots={d} from={range.from} />}</Body>
         </InfoCard>
 
         <InfoCard sec="coaching" icon={GraduationCap} title="Coaching Skills" sub={`Average score per month, ${period}`} onDetails={onCoaching} detailsText="Analysis" className="md:col-span-2 xl:col-span-2">

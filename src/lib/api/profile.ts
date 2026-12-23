@@ -82,14 +82,6 @@ export async function fetchRepVisitsLite(repId: number, from: string, to: string
   return rows.map((r) => ({ visit_date: String(r.visit_date).slice(0, 10), visit_time: text(r.visit_time), visit_key: String(r.visit_key ?? r.id), deviation_m: numOrNull(r.deviation_m) }))
 }
 
-/** Latest day with uploaded visits, all reps; null when there are none. */
-export async function fetchLastVisitDay(): Promise<string | null> {
-  const { data, error } = await supabase.from('visits').select('visit_date').order('visit_date', { ascending: false }).limit(1)
-  if (error) throw new Error(error.message)
-  const d = (data ?? [])[0] as { visit_date: string } | undefined
-  return d ? String(d.visit_date).slice(0, 10) : null
-}
-
 /** A rep's coaching visits with the score of every skill, plus the company and team averages of the same months. */
 export async function fetchRepCoachingFull(repId: number, managerId: number | null, from: string, to: string) {
   const [visits, matrix, trend] = await Promise.all([
