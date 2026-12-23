@@ -176,7 +176,7 @@ t('day strip: only the days of the selected month, weekday columns (Saturday fir
   assert.equal(weeks.flat().filter(Boolean).length, 30)
 })
 
-t('Excel: one row per rep and account, the sample layout, dates newest first and once a day, the direct manager apart from other managers', () => {
+t('Excel: one row per rep and account, the sample layout, dates oldest first and once a day, the direct manager apart from other managers', () => {
   const log = [v('2026-10-11', '10:00', true, 'Mona Ali'), v('2026-10-11', '10:05', true, 'Mona Ali'), v('2026-11-22', '10:00', true, 'Other First'), v('2026-10-12', '10:00', true, 'Other First'), v('2026-10-03', '09:00'), v('2026-11-01', '09:00'), v('2026-11-01', '09:10')]
   const a = clinic({ account_key: '3:1184', account_ext_id: '1184', account_name: 'Hospital', acc_type_code: 'H', shift_group: 'AM', visits: 7, visit_log: log })
   const again = clinic({ account_key: '3:1184', account_ext_id: '1184', account_name: 'Hospital', visits: 1, visit_log: [v('2026-11-15', '09:00')] })
@@ -191,8 +191,8 @@ t('Excel: one row per rep and account, the sample layout, dates newest first and
   assert.equal(head[15], 'Direct Manager Double Visits')
   assert.equal(head[23], 'Other Manager Double Visits')
   assert.deepEqual(row.slice(0, 11), ['CIRA 3', 'Mona Ali', 'Rep One', '1184', 'Hospital', 'Kalubia 1', 'Banha - Atreeb', 'H', 'AM', 30.1231, 31.4562])
-  assert.deepEqual(row.slice(11, 15), ['2026-11-15', '2026-11-01', '2026-10-03'].map(x.excelDay).concat(null))
-  assert.deepEqual(row.slice(15, 18), [46348, 46306, null], 'the serials of 22 Nov and 11 Oct in the sample file')
+  assert.deepEqual(row.slice(11, 15), ['2026-10-03', '2026-11-01', '2026-11-15'].map(x.excelDay).concat(null))
+  assert.deepEqual(row.slice(15, 18), [46306, 46348, null], 'the serials of 11 Oct and 22 Nov in the sample file')
   assert.deepEqual(row.slice(23, 25), [x.excelDay('2026-10-12'), null])
   assert.deepEqual(sheet.merges.map((m) => [m.s.c, m.e.c]), [[11, 14], [15, 22], [23, 26]])
   assert.equal(x.suspiciousSheet([{ ...item, accounts: [again] }]).merges.length, 2, 'no third group without another manager')

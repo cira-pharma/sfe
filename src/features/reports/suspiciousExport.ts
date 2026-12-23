@@ -13,8 +13,9 @@ interface ExportLine {
 /** The same key as suspicious_cluster_detail_v2: account type + ':' + Account ID (or the account name without an id). */
 export const exportAccountKey = (typeId: number | string | null | undefined, extId: string | null | undefined, raw: string | null | undefined): string => `${typeId ?? ''}:${extId ?? raw ?? ''}`
 
-const daysDesc = (log: VisitStamp[]): string[] => [...new Set(log.map((v) => v.d))].sort((a, b) => b.localeCompare(a))
-const merge = (a: string[], b: string[]): string[] => [...new Set([...a, ...b])].sort((x, y) => y.localeCompare(x))
+/** Oldest first: column 1 of a group is the first visit of every account, column 2 the second, and so on. */
+const daysAsc = (log: VisitStamp[]): string[] => [...new Set(log.map((v) => v.d))].sort((a, b) => a.localeCompare(b))
+const merge = (a: string[], b: string[]): string[] => [...new Set([...a, ...b])].sort((x, y) => x.localeCompare(y))
 
 /** One line per rep and account: an account seen at two points of the same rep is one line. A day counts once, whatever the number of doctors. */
 export function exportLines(items: ExportItem[]): ExportLine[] {
@@ -24,9 +25,9 @@ export function exportLines(items: ExportItem[]): ExportLine[] {
       const extra = it.extras.get(a.account_key)
       const log = a.visit_log ?? []
       const withDirect = (v: VisitStamp) => v.dbl && (v.mgr === it.manager || extra?.managerDays.has(v.d) === true)
-      const direct = daysDesc(log.filter((v) => !v.dbl))
-      const double = daysDesc(log.filter(withDirect))
-      const other = daysDesc(log.filter((v) => v.dbl && !withDirect(v)))
+      const direct = daysAsc(log.filter((v) => !v.dbl))
+      const double = daysAsc(log.filter(withDirect))
+      const other = daysAsc(log.filter((v) => v.dbl && !withDirect(v)))
       const key = `${it.cluster.rep_id}|${a.account_key}`
       const seen = out.get(key)
       if (seen) {
