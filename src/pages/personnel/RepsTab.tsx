@@ -1,13 +1,13 @@
 import { ProfileLink } from '../../components/app/ProfileLink'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { ArrowRightLeft, LogOut, Plus } from 'lucide-react'
+import { ArrowRightLeft, CalendarCog, LogOut, Plus } from 'lucide-react'
 import { DataTable } from '../../components/app/DataTable'
 import { Button } from '../../components/ui/button'
 import { StatusPill } from '../../components/ui/misc'
 import { Dialog, DialogContent } from '../../components/ui/overlay'
 import { Timeline, spanText } from '../../components/app/Timeline'
-import { HireDialog, ResignRepDialog, TransferDialog } from '../../components/app/PersonnelActions'
+import { EditRepDatesDialog, HireDialog, ResignRepDialog, TransferDialog } from '../../components/app/PersonnelActions'
 import type { OrgView, Rep } from '../../lib/api/org'
 
 interface Row {
@@ -16,12 +16,14 @@ interface Row {
   name: string
   line: string
   box: string
+  /** On a box today (Transfer / Resign need it). Otherwise line and box are the last ones. */
+  onBox: boolean
   status: 'Active' | 'Resigned'
   hire: string
   resign: string
 }
 
-type Dlg = { k: 'hire' } | { k: 'resign'; rep: Rep } | { k: 'transfer'; rep: Rep } | null
+type Dlg = { k: 'hire' } | { k: 'resign'; rep: Rep } | { k: 'transfer'; rep: Rep } | { k: 'dates'; rep: Rep } | null
 
 export default function RepsTab({ org, reload }: { org: OrgView; reload: () => void }) {
   const [dlg, setDlg] = useState<Dlg>(null)
@@ -30,13 +32,16 @@ export default function RepsTab({ org, reload }: { org: OrgView; reload: () => v
   const rows = useMemo<Row[]>(
     () =>
       org.reps.map((r) => {
-        const box = org.currentBoxOfRep.get(r.id)
+        const current = org.currentBoxOfRep.get(r.id)
+        const last = org.lastSpanOfRep.get(r.id)
+        const box = current ?? (last ? org.boxById.get(last.box_id) : undefined)
         return {
           rep: r,
           code: r.code,
           name: r.name,
           line: box ? org.lineById.get(box.line_id)?.name ?? '' : '—',
           box: box?.name ?? '—',
+          onBox: current !== undefined,
           status: r.status,
           hire: r.hire_date ?? '—',
           resign: r.resign_date ?? '—',
@@ -57,11 +62,13 @@ export default function RepsTab({ org, reload }: { org: OrgView; reload: () => v
         id: 'actions', header: '', enableSorting: false, enableHiding: false,
         cell: (c) => {
           const r = c.row.original
-          if (r.status !== 'Active' || r.box === '—') return null
           return (
             <span className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+              <Button size="icon-sm" variant="ghost" title="Edit dates" aria-label={`Edit dates of ${r.name}`} onClick={() => setDlg({ k: 'dates', rep: r.rep })}><CalendarCog className="h-4 w-4" /></Button>
+              {r.status === 'Active' && r.onBox && <>
               <Button size="icon-sm" variant="ghost" aria-label={`Transfer ${r.name}`} onClick={() => setDlg({ k: 'transfer', rep: r.rep })}><ArrowRightLeft className="h-4 w-4" /></Button>
               <Button size="icon-sm" variant="ghost" aria-label={`Resign ${r.name}`} onClick={() => setDlg({ k: 'resign', rep: r.rep })}><LogOut className="h-4 w-4" /></Button>
+              </>}
             </span>
           )
         },
@@ -102,6 +109,7 @@ export default function RepsTab({ org, reload }: { org: OrgView; reload: () => v
       </Dialog>
       {dlg?.k === 'hire' && <HireDialog org={org} open onOpenChange={close} onDone={reload} />}
       {dlg?.k === 'resign' && <ResignRepDialog rep={dlg.rep} open onOpenChange={close} onDone={reload} />}
+      {dlg?.k === 'dates' && <EditRepDatesDialog org={org} rep={dlg.rep} open onOpenChange={close} onDone={reload} />}
       {dlg?.k === 'transfer' && <TransferDialog org={org} rep={dlg.rep} open onOpenChange={close} onDone={reload} />}
     </>
   )

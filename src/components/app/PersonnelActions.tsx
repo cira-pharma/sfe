@@ -84,6 +84,42 @@ export function ResignRepDialog({ rep, open, onOpenChange, onDone }: Omit<Base, 
   )
 }
 
+/* --------------------------- Edit rep dates --------------------------- */
+export function EditRepDatesDialog({ org, rep, open, onOpenChange, onDone }: Base & { rep: Rep }) {
+  const span = org.lastSpanOfRep.get(rep.id) ?? null
+  const old = { hire: rep.hire_date ?? '', from: span?.valid_from ?? '', last: rep.resign_date ?? '' }
+  const [hire, setHire] = useState(old.hire)
+  const [from, setFrom] = useState(old.from)
+  const [last, setLast] = useState(old.last)
+  // Hired straight onto the box: both dates are the same day, so they move together.
+  const together = old.hire !== '' && old.hire === old.from
+  const changed = (value: string, before: string) => (value !== '' && value !== before ? value : null)
+  const args = { p_rep: rep.id, p_hire: changed(hire, old.hire), p_box_from: changed(from, old.from), p_last_day: changed(last, old.last) }
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onDone={onDone}
+      title={`Edit dates: ${rep.name}`}
+      description={span ? org.boxLabel(span.box_id) : 'No box assignment on record.'}
+      submitLabel="Save"
+      disabled={!args.p_hire && !args.p_box_from && !args.p_last_day}
+      onSubmit={async () => {
+        const rebuilt = await rpc<string | null>('update_rep_dates', args)
+        return { message: `Dates of ${rep.name} updated`, rebuiltFrom: rebuilt ?? undefined }
+      }}
+    >
+      <Field label="Hire date" htmlFor="e-hire">
+        <Input id="e-hire" type="date" value={hire} onChange={(e) => { setHire(e.target.value); if (together && from === hire) setFrom(e.target.value) }} />
+      </Field>
+      {span && <DateField id="e-from" label="First day on the box" value={from} onChange={setFrom} />}
+      {rep.status === 'Resigned' && (
+        <DateField id="e-last" label="Last day" value={last} onChange={setLast} hint="A later last day does not bring back visits that were already left out: upload that month again." />
+      )}
+    </FormDialog>
+  )
+}
+
 /* ---------------------------- Transfer rep ---------------------------- */
 export function TransferDialog({ org, rep, open, onOpenChange, onDone }: Base & { rep: Rep }) {
   const [date, setDate] = useState(todayIso())

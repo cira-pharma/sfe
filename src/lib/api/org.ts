@@ -68,6 +68,8 @@ export interface OrgView extends OrgData {
   repOfBox: Map<number, Rep>
   managerOfBox: Map<number, Manager>
   currentBoxOfRep: Map<number, Box>
+  /** The latest box assignment of each rep, also after they resigned. */
+  lastSpanOfRep: Map<number, RepBox>
   territoryCount: Map<number, number>
   boxOfTerritory: Map<number, Box>
   nsmOfLine: Map<number, Nsm>
@@ -95,6 +97,11 @@ function buildView(d: OrgData, asOf: string): OrgView {
       repOfBox.set(rb.box_id, rep)
       currentBoxOfRep.set(rb.rep_id, box)
     }
+  }
+  const lastSpanOfRep = new Map<number, RepBox>()
+  for (const rb of d.repBox) {
+    const seen = lastSpanOfRep.get(rb.rep_id)
+    if (!seen || rb.valid_from > seen.valid_from) lastSpanOfRep.set(rb.rep_id, rb)
   }
   const managerOfBox = new Map<number, Manager>()
   const boxesOfManager = new Map<number, Box[]>()
@@ -127,7 +134,7 @@ function buildView(d: OrgData, asOf: string): OrgView {
   }
   return {
     ...d, asOf, lineById, boxById, repById, managerById, territoryById, nsmById, repOfBox, managerOfBox,
-    currentBoxOfRep, territoryCount, boxOfTerritory, nsmOfLine, boxesOfManager, positions: buildPositions(d), boxLabel,
+    currentBoxOfRep, lastSpanOfRep, territoryCount, boxOfTerritory, nsmOfLine, boxesOfManager, positions: buildPositions(d), boxLabel,
   }
 }
 

@@ -23,6 +23,7 @@ const TYPES = [
   { value: 'hire', label: 'Hire' },
   { value: 'resign', label: 'Resign' },
   { value: 'transfer', label: 'Transfer' },
+  { value: 'rep_dates', label: 'Dates edited' },
   { value: 'manager_assign', label: 'Manager assigned' },
   { value: 'manager_resign', label: 'Manager resigned / unassigned' },
   { value: 'nsm_change', label: 'NSM change' },

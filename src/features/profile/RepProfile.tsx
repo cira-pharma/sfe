@@ -285,6 +285,9 @@ export function RepProfile({ id, month, org }: { id: number; month: string; org:
   if (!rep) return <Card className="p-6 text-sm">No rep with id {id}.</Card>
   const rows = om.data ?? []
   const box = rows[0] ? org.boxById.get(rows[0].box_id) : undefined
+  const lastSpan = org.lastSpanOfRep.get(id)
+  const lastBox = lastSpan ? org.boxById.get(lastSpan.box_id) : undefined
+  const lineBox = box ?? lastBox
   const mgr = rows.find((r) => r.manager_id !== null)
   const manager = mgr?.manager_id != null ? org.managerById.get(mgr.manager_id) : undefined
   const nsm = rows.find((r) => r.nsm_id !== null)
@@ -292,12 +295,14 @@ export function RepProfile({ id, month, org }: { id: number; month: string; org:
   const territories = rows.map((r) => org.territoryById.get(r.territory_id)?.name).filter(Boolean).join(', ')
   return (
     <>
-      <ProfileHeader name={rep.name} code={rep.code} role="Medical Rep" line={box ? org.lineById.get(box.line_id)?.name : null} status={<StatusPill status={rep.status} />}>
+      <ProfileHeader name={rep.name} code={rep.code} role="Medical Rep" line={lineBox ? org.lineById.get(lineBox.line_id)?.name : null} status={<StatusPill status={rep.status} />}>
         <Fact label={`Box (${month.slice(0, 7)})`}>{box ? <ProfileLink type="box" id={box.id}>{box.name}</ProfileLink> : om.loading ? '…' : <VacantPill what="No box this month" />}</Fact>
+        {rep.status === 'Resigned' && lastBox && <Fact label="Last box"><ProfileLink type="box" id={lastBox.id}>{lastBox.name}</ProfileLink></Fact>}
         <Fact label="Territories">{territories || '—'}</Fact>
         <Fact label="Manager">{manager ? <ProfileLink type="manager" id={manager.id}>{manager.name}</ProfileLink> : om.loading ? '…' : <VacantPill what="Manager vacant" />}</Fact>
         <Fact label="NSM">{nsmName ?? '—'}</Fact>
         <Fact label="Hire date">{rep.hire_date ?? '—'}</Fact>
+        {rep.resign_date && <Fact label="Last day">{rep.resign_date}</Fact>}
       </ProfileHeader>
       <Tabs defaultValue="kpi">
         <TabsList className="mb-4">
