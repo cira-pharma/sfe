@@ -13,6 +13,7 @@
     "test:ft-coaching": "node --test scripts/ftCoaching.test.mjs",
     "test:crm-plan": "node scripts/crmPlan.test.mjs && node scripts/coachingCrm.test.mjs",
     "test:list-cleaning": "node scripts/listCleaning.test.mjs",
+    "test:account-lookup": "node scripts/accountLookup.test.mjs",
     "test:vacancies": "node scripts/vacantManagers.test.mjs",
     "test:positions": "node scripts/managerPositions.test.mjs",
     "test:visits-raw": "node scripts/rawVisits.test.mjs",

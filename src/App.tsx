@@ -23,13 +23,14 @@ import DataQuality from './pages/DataQuality'
 import Reports from './pages/Reports'
 import { legacyReportsTarget } from './features/reports/sections'
 import ListStrategy from './pages/ListStrategy'
+import AccountLookup from './pages/AccountLookup'
 import ListCleaning from './pages/ListCleaning'
 import Profile from './pages/Profile'
 import DailyReporting from './pages/DailyReporting'
 import MonthlyPlan from './pages/MonthlyPlan'
 import Portal from './pages/Portal'
 
-const BUILT = new Set(['/', '/settings', '/org', '/personnel', '/targets', '/calendar', '/uploads', '/data-quality', '/reports/visits', '/reports/sales', '/reports/coaching', '/list-strategy', '/360', '/daily-reporting', '/monthly-plan', '/list-cleaning', '/portal'])
+const BUILT = new Set(['/', '/settings', '/org', '/personnel', '/targets', '/calendar', '/uploads', '/data-quality', '/reports/visits', '/reports/sales', '/reports/coaching', '/list-strategy', '/360', '/daily-reporting', '/monthly-plan', '/list-cleaning', '/account-lookup', '/portal'])
 
 /** /reports and /reports?tab=... (old links) -> the section that owns the tab. */
 function LegacyReports() {
@@ -133,6 +134,7 @@ export default function App() {
             <Route path="reports/coaching" element={<Reports key="coaching" section="coaching" />} />
             <Route path="list-strategy" element={<ListStrategy />} />
             <Route path="list-cleaning" element={<ListCleaning />} />
+            <Route path="account-lookup" element={<AccountLookup />} />
             <Route path="360" element={<Profile />} />
             <Route path="daily-reporting" element={<DailyReporting />} />
             <Route path="monthly-plan" element={<MonthlyPlan />} />
