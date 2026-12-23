@@ -8,6 +8,7 @@ export interface FilterQuery {
   eq: (column: string, value: unknown) => FilterQuery
   gte: (column: string, value: unknown) => FilterQuery
   lte: (column: string, value: unknown) => FilterQuery
+  in: (column: string, values: readonly unknown[]) => FilterQuery
   is: (column: string, value: null | boolean) => FilterQuery
   order: (column: string) => FilterQuery
   range: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null; count?: number | null }>

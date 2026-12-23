@@ -7,6 +7,7 @@ import {
   GraduationCap,
   HandCoins,
   LayoutDashboard,
+  ListChecks,
   PieChart,
   ScanSearch,
   SearchCheck,
@@ -58,6 +59,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/data-quality', label: 'Data Quality', description: 'Unmatched visits, unmapped sales and missing days.', icon: ShieldCheck },
       { to: '/portal', label: 'Rep Portal', description: 'List Updates from reps: approve, export to the CRM.', icon: UserPlus },
       { to: '/list-cleaning', label: 'List Cleaning', description: 'Account and doctor names in the Target List that break the naming rules.', icon: SearchCheck },
+      { to: '/account-lookup', label: 'Account Lookup', description: 'Rep, manager and territory of a sheet of accounts.', icon: ListChecks },
     ],
   },
   {
