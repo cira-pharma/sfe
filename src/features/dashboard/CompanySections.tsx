@@ -5,7 +5,7 @@ import { Badge, Card } from '../../components/ui/misc'
 import { kpiTone } from '../../lib/kpi'
 import { cn } from '../../lib/utils'
 import { fmtInt, fmtPct, fmtRate } from './kpiMath'
-import { MONTHS, QUADRANTS, countQuadrants, div, fmtM, kpiOf, salesOf, signedM, sumOf, type KpiRow, type ProductGap, type RepPoint, type SalesRow, type TerritoryRow } from './companyMath'
+import { MONTHS, QUADRANTS, countQuadrants, div, fmtM, kpiOf, lastKpiMonth, salesOf, signedM, sumOf, type KpiRow, type ProductGap, type RepPoint, type SalesRow, type TerritoryGap } from './companyMath'
 
 export function Section({ title, hint, children, className }: { title: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -101,7 +101,8 @@ export function KpiByMonth({ rows, last }: { rows: KpiRow[]; last: number }) {
   const vals = data.flatMap((d) => [d.total, d.coverage, d.pcf]).filter((v): v is number => v !== null)
   const min = vals.length ? Math.max(0, Math.floor((Math.min(...vals) - 0.02) * 10) / 10) : 0
   const ticks = Array.from({ length: Math.round((1 - min) * 10) + 1 }, (_, i) => Math.round((min + i / 10) * 10) / 10)
-  const next = Math.max(0, ...rows.filter((r) => r.m > last && (r.visits ?? 0) > 0).map((r) => r.m))
+  const lastKpi = lastKpiMonth(rows)
+  const next = lastKpi > last ? lastKpi : 0
   const now = next > 0 ? kpiOf(rows.filter((r) => r.m === next)) : null
   const pct = (v: number | null) => (v === null ? 'n/a' : fmtPct(v))
   return (
@@ -129,15 +130,15 @@ const td = 'tnum whitespace-nowrap px-2 py-2 text-right'
 const first = 'sticky left-0 bg-card text-left max-sm:max-w-36 max-sm:whitespace-normal'
 
 export interface TeamRow { key: string; name: ReactNode; sales: SalesRow[]; kpi: KpiRow[]; points: RepPoint[] }
-/** Sales, KPI and the four matrix groups per team (lines or managers). */
-export function TeamTable({ head, rows }: { head: string; rows: TeamRow[] }) {
+/** Sales, KPI and the four matrix groups per team (lines or managers). `kpiOnly` = no sales in the period: KPI columns only. */
+export function TeamTable({ head, rows, kpiOnly = false }: { head: string; rows: TeamRow[]; kpiOnly?: boolean }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-13">
         <thead><tr>
           <th className={cn(th, first)}>{head}</th>
-          {['Sales', 'Target', 'Gap', 'Sales ach', 'Total KPI', 'PCF', 'Coverage', 'Ach CR'].map((h) => <th key={h} className={th}>{h}</th>)}
-          {QUADRANTS.map((q) => <th key={q.key} className={th} title={`Reps with ${q.title.toLowerCase()}`}>{q.key.split('').map((c) => (c === 'h' ? 'High' : 'Low')).join('/')}</th>)}
+          {[...(kpiOnly ? [] : ['Sales', 'Target', 'Gap', 'Sales ach']), 'Total KPI', 'PCF', 'Coverage', 'Ach CR'].map((h) => <th key={h} className={th}>{h}</th>)}
+          {!kpiOnly && QUADRANTS.map((q) => <th key={q.key} className={th} title={`Reps with ${q.title.toLowerCase()}`}>{q.key.split('').map((c) => (c === 'h' ? 'High' : 'Low')).join('/')}</th>)}
         </tr></thead>
         <tbody>
           {rows.map((r) => {
@@ -147,10 +148,10 @@ export function TeamTable({ head, rows }: { head: string; rows: TeamRow[] }) {
             return (
               <tr key={r.key} className="border-b last:border-0">
                 <td className={cn(td, first, 'font-semibold')}>{r.name}</td>
-                <td className={td}>{fmtM(s.s)}</td><td className={td}>{fmtM(s.t)}</td><td className={td}>{signedM(s.gap)}</td>
-                <td className={td}><PctBadge v={s.ach} /></td><td className={td}><PctBadge v={k.total} /></td>
+                {!kpiOnly && [fmtM(s.s), fmtM(s.t), signedM(s.gap)].map((x, i) => <td key={i} className={td}>{r.sales.length ? x : 'n/a'}</td>)}
+                {!kpiOnly && <td className={td}><PctBadge v={s.ach} /></td>}<td className={td}><PctBadge v={k.total} /></td>
                 {[k.pcf, k.coverage, k.ach_cr].map((v, i) => <td key={i} className={td}>{v === null ? 'n/a' : fmtPct(v)}</td>)}
-                {QUADRANTS.map((q) => <td key={q.key} className={td}>{c[q.key]}</td>)}
+                {!kpiOnly && QUADRANTS.map((q) => <td key={q.key} className={td}>{c[q.key]}</td>)}
               </tr>
             )
           })}
@@ -180,19 +181,18 @@ export function ProductGaps({ rows }: { rows: ProductGap[] }) {
   )
 }
 
-export function TerritoryGaps({ rows, reps, lines, period, repMonth }: { rows: TerritoryRow[]; reps: Map<number, string>; lines: Map<number, string>; period: string; repMonth: string }) {
-  const worst = [...rows].filter((t) => t.s < t.t).sort((a, b) => a.s - a.t - (b.s - b.t)).slice(0, 12)
+export function TerritoryGaps({ rows, reps, lines, period, repMonth }: { rows: TerritoryGap[]; reps: Map<number, string>; lines: Map<number, string>; period: string; repMonth: string }) {
   return (
     <Section title="Territories furthest below target" hint={period}>
       <div className="overflow-x-auto">
         <table className="w-full text-13">
           <thead><tr><th className={cn(th, first)}>Territory</th><th className={cn(th, 'text-left')}>Rep in {repMonth}</th><th className={th}>Gap</th><th className={th}>Sales ach</th></tr></thead>
           <tbody>
-            {worst.map((t) => (
-              <tr key={`${t.l}|${t.n}`} className="border-b last:border-0">
-                <td className={cn(td, first)}>{t.n} <span className="text-muted-foreground">{lines.get(t.l)}</span></td>
-                <td className={cn(td, 'text-left')}>{t.r === null ? <span className="text-muted-foreground">Vacant</span> : reps.get(t.r) ?? 'n/a'}</td>
-                <td className={td}>−{fmtInt(Math.round((t.t - t.s) / 1000))}K</td><td className={td}><PctBadge v={div(t.s, t.t)} /></td>
+            {rows.slice(0, 12).map((t) => (
+              <tr key={`${t.line}|${t.name}`} className="border-b last:border-0">
+                <td className={cn(td, first)}>{t.name} <span className="text-muted-foreground">{lines.get(t.line)}</span></td>
+                <td className={cn(td, 'text-left')}>{t.rep === null ? <span className="text-muted-foreground">Vacant</span> : reps.get(t.rep) ?? 'n/a'}</td>
+                <td className={td}>−{fmtInt(Math.round((t.t - t.s) / 1000))}K</td><td className={td}><PctBadge v={t.ach} /></td>
               </tr>
             ))}
           </tbody>

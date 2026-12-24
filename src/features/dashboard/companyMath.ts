@@ -11,7 +11,8 @@ export interface KpiRow {
 }
 export interface SalesRow { m: number; l: number; g: number | null; r: number | null; s: number; t: number }
 export interface ProductRow { m: number; p: number; l: number; s: number; t: number }
-export interface TerritoryRow { n: string; l: number; s: number; t: number; r: number | null }
+/** `months` = [sales, target] per month number. */
+export interface TerritoryRow { n: string; l: number; r: number | null; months: Record<string, [number, number]> }
 export interface CoachRow { m: number; r: number | null; n: number; avg: number | null }
 export interface Named { id: number; n: string }
 export interface Person extends Named { active: boolean }
@@ -30,20 +31,51 @@ export const div = (a: number, b: number): number | null => (b > 0 ? a / b : nul
 export const sumOf = <T,>(rows: T[], pick: (r: T) => number | null): number => rows.reduce((a, r) => a + (pick(r) ?? 0), 0)
 
 /* ------------------------------------ period ------------------------------------ */
-export interface PeriodOption { key: string; label: string; from: number; to: number }
+export type PeriodMode = 'ytd' | 'current' | 'quarter' | 'semester' | 'custom'
+/** What the user picked. `n` = the quarter (1-4) or semester (1-2); `from` / `to` = the months of a custom range. */
+export interface PeriodPick { mode: PeriodMode; n: number; from: number; to: number }
+/** What the page shows. `kpiOnly` = no sales file for these months yet; `waiting` = months left out because they have KPIs but no sales yet. */
+export interface Period { mode: PeriodMode; from: number; to: number; label: string; kpiOnly: boolean; waiting: number[] }
 
-/** Year to date, the quarters and the months, all ending at the last month with sales so sales and KPI cover the same months. */
-export function periodOptions(last: number): PeriodOption[] {
-  if (last < 1) return []
-  const out: PeriodOption[] = [{ key: 'ytd', label: last === 1 ? 'Year to date, Jan' : `Year to date, Jan to ${MONTHS[last - 1]}`, from: 1, to: last }]
-  for (let q = 1; q <= 4; q++) {
-    const from = q * 3 - 2
-    if (from > last) break
-    const to = Math.min(q * 3, last)
-    out.push({ key: `q${q}`, label: to === q * 3 ? `Q${q}` : `Q${q} so far, to ${MONTHS[to - 1]}`, from, to })
+export const monthSpan = (from: number, to: number): string => (from === to ? MONTHS[from - 1] : `${MONTHS[from - 1]} to ${MONTHS[to - 1]}`)
+const clampInt = (v: unknown, lo: number, hi: number, fallback: number): number => { const n = Number(v); return v !== null && v !== '' && Number.isInteger(n) && n >= lo && n <= hi ? n : fallback }
+
+/** ?period=ytd | current | q1..q4 | h1 | h2 | custom (with pf / pt = months 1-12). Anything else is the year to date. */
+export function parsePick(get: (k: string) => string | null): PeriodPick {
+  const p = get('period') ?? ''
+  const base = { n: 1, from: 1, to: 12 }
+  if (/^q[1-4]$/.test(p)) return { ...base, mode: 'quarter', n: Number(p[1]) }
+  if (/^h[12]$/.test(p)) return { ...base, mode: 'semester', n: Number(p[1]) }
+  if (p === 'current') return { ...base, mode: 'current' }
+  if (p === 'custom') {
+    const a = clampInt(get('pf'), 1, 12, 1)
+    const b = clampInt(get('pt'), 1, 12, a)
+    return { mode: 'custom', n: 1, from: Math.min(a, b), to: Math.max(a, b) }
   }
-  for (let m = 1; m <= last; m++) out.push({ key: `m${m}`, label: MONTHS[m - 1], from: m, to: m })
-  return out
+  return { ...base, mode: 'ytd' }
+}
+export function pickQuery(p: PeriodPick): Record<string, string | null> {
+  const period = p.mode === 'ytd' ? null : p.mode === 'quarter' ? `q${p.n}` : p.mode === 'semester' ? `h${p.n}` : p.mode
+  return { period, pf: p.mode === 'custom' ? String(p.from) : null, pt: p.mode === 'custom' ? String(p.to) : null }
+}
+
+/** Last month of the year with any clinic visit in the KPIs; 0 = none. */
+export const lastKpiMonth = (rows: KpiRow[]): number => rows.reduce((a, r) => ((r.visits ?? 0) > 0 && r.m > a ? r.m : a), 0)
+
+/**
+ * The months to show. Sales and KPI must cover the same months, so a range that goes past the last sales month stops there.
+ * A range that lies completely after it (the current month, usually) shows KPIs only. Null = no data at all in the range.
+ */
+export function resolvePeriod(p: PeriodPick, lastSales: number, lastKpi: number, currentMonth: number): Period | null {
+  const [from, rawTo] = p.mode === 'ytd' ? [1, 12] : p.mode === 'current' ? [currentMonth, currentMonth]
+    : p.mode === 'quarter' ? [p.n * 3 - 2, p.n * 3] : p.mode === 'semester' ? [p.n * 6 - 5, p.n * 6] : [p.from, p.to]
+  const kpiOnly = from > lastSales
+  const to = Math.min(rawTo, kpiOnly ? lastKpi : lastSales)
+  if (from > to) return null
+  const waiting: number[] = []
+  if (!kpiOnly) for (let m = lastSales + 1; m <= Math.min(rawTo, lastKpi); m++) waiting.push(m)
+  const name = p.mode === 'ytd' ? 'Year to date, ' : p.mode === 'current' ? 'Current month, ' : p.mode === 'quarter' ? `Q${p.n}, ` : p.mode === 'semester' ? `Semester ${p.n}, ` : ''
+  return { mode: p.mode, from, to, label: name + monthSpan(from, to), kpiOnly, waiting }
 }
 
 /** Rows inside the period, and inside the line when one is chosen (null = all lines). */
@@ -138,6 +170,15 @@ export function productGaps(d: CompanyData, rows: ProductRow[]): ProductGap[] {
   return [...by].map(([id, rs]) => ({ id, name: names.get(id) ?? `Product ${id}`, ...salesOf(rs) })).sort((a, b) => a.gap - b.gap)
 }
 
+export interface TerritoryGap extends Sales { name: string; line: number; rep: number | null }
+/** Territories below target in the period, largest shortfall first. */
+export function territoryGaps(rows: TerritoryRow[], p: { from: number; to: number }, line: number | null): TerritoryGap[] {
+  return rows.filter((r) => line === null || r.l === line).map((r) => {
+    const inside = Object.entries(r.months).filter(([m]) => Number(m) >= p.from && Number(m) <= p.to).map(([, [s, t]]) => ({ s, t }))
+    return { name: r.n, line: r.l, rep: r.r, ...salesOf(inside) }
+  }).filter((r) => r.gap < 0).sort((a, b) => a.gap - b.gap)
+}
+
 /* ------------------------------------ findings ------------------------------------ */
 export interface Finding { value: string; text: string }
 const p0 = (v: number | null) => (v === null ? 'n/a' : `${Math.round(v * 100)}%`)
@@ -145,9 +186,9 @@ export const fmtM = (v: number): string => `${(v / 1e6).toFixed(1)}M`
 export const signedM = (v: number): string => { const x = (Math.abs(v) / 1e6).toFixed(1); return `${x === '0.0' ? '' : v < 0 ? '−' : '+'}${x}M` }
 
 /** Plain facts about the selection, each computed from the same rows as the cards. */
-export function findings(d: CompanyData, p: { key: string; from: number; to: number }, line: number | null, pts: RepPoint[]): Finding[] {
+export function findings(d: CompanyData, p: { mode: PeriodMode; from: number; to: number }, line: number | null, pts: RepPoint[]): Finding[] {
   const out: Finding[] = []
-  if (p.key === 'ytd' && p.to > 6) {
+  if (p.mode === 'ytd' && p.to > 6) {
     const part = (from: number, to: number) => ({ a: salesOf(scope(d.sales, { from, to }, line)).ach, k: kpiOf(scope(d.kpi, { from, to }, line)).total })
     const h1 = part(1, 6)
     const h2 = part(7, p.to)

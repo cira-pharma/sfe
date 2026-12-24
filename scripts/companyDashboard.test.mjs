@@ -13,13 +13,41 @@ const data = (o = {}) => ({
   managers: [], lines: [], product_names: [{ id: 9, n: 'Gel' }, { id: 8, n: 'Oil' }, { id: 7, n: 'Tab' }], ...o,
 })
 
-t('periods end at the last month with sales; an unfinished quarter says so', () => {
-  const p = c.periodOptions(11)
-  assert.deepEqual(p.slice(0, 5).map((x) => [x.key, x.from, x.to]), [['ytd', 1, 11], ['q1', 1, 3], ['q2', 4, 6], ['q3', 7, 9], ['q4', 10, 11]])
-  assert.equal(p[4].label, 'Q4 so far, to Nov')
-  assert.equal(p.length, 16)
-  assert.deepEqual(c.periodOptions(0), [])
-  assert.equal(c.periodOptions(1)[0].label, 'Year to date, Jan')
+const pick = (o) => c.parsePick((k) => o[k] ?? null)
+const res = (o, sales = 11, kpiM = 12, now = 12) => { const p = c.resolvePeriod(pick(o), sales, kpiM, now); return p && [p.from, p.to, p.kpiOnly, p.waiting] }
+
+t('period: YTD, quarter, semester and a range stop at the last month with sales; months waiting for sales are named', () => {
+  assert.deepEqual(res({}), [1, 11, false, [12]])
+  assert.deepEqual(res({ period: 'q2' }), [4, 6, false, []])
+  assert.deepEqual(res({ period: 'q4' }), [10, 11, false, [12]])
+  assert.deepEqual(res({ period: 'h1' }), [1, 6, false, []])
+  assert.deepEqual(res({ period: 'h2' }), [7, 11, false, [12]])
+  assert.deepEqual(res({ period: 'custom', pf: '2', pt: '5' }), [2, 5, false, []])
+  assert.deepEqual(res({ period: 'custom', pf: '5', pt: '2' }), [2, 5, false, []])
+})
+
+t('period: a range after the last sales month is KPI only; without data it is null', () => {
+  assert.deepEqual(res({ period: 'current' }), [12, 12, true, []])
+  assert.deepEqual(res({ period: 'current' }, 12), [12, 12, false, []])
+  assert.deepEqual(res({ period: 'current' }, 0, 1, 1), [1, 1, true, []])
+  assert.equal(res({ period: 'q3' }, 5, 5, 6), null)
+  assert.equal(res({}, 0, 0, 1), null)
+  assert.equal(c.resolvePeriod(pick({ period: 'h2' }), 11, 12, 12).label, 'Semester 2, Jul to Nov')
+})
+
+t('period survives the URL round trip; bad values fall back', () => {
+  for (const o of [{}, { period: 'current' }, { period: 'q3' }, { period: 'h2' }, { period: 'custom', pf: '3', pt: '9' }]) {
+    const q = c.pickQuery(pick(o))
+    assert.deepEqual(Object.fromEntries(Object.entries(q).filter(([, v]) => v !== null)), o)
+  }
+  assert.equal(pick({ period: 'q9' }).mode, 'ytd')
+  assert.deepEqual(pick({ period: 'custom', pf: '99' }), { mode: 'custom', n: 1, from: 1, to: 1 })
+})
+
+t('territories below target follow the period and the line', () => {
+  const rows = [{ n: 'A', l: 1, r: 1, months: { 1: [50, 100], 2: [300, 100] } }, { n: 'B', l: 2, r: null, months: { 1: [10, 100] } }]
+  assert.deepEqual(c.territoryGaps(rows, { from: 1, to: 1 }, null).map((x) => [x.name, x.gap]), [['B', -90], ['A', -50]])
+  assert.deepEqual(c.territoryGaps(rows, { from: 1, to: 2 }, 1), [])
 })
 
 t('Total KPI is 50/35/15 on sums over the months, never an average of ratios; Ach CR is not capped', () => {
@@ -72,9 +100,9 @@ t('products: largest shortfall first; findings use the same numbers; no "since J
   const products = [{ m: 1, p: 9, l: 1, s: 50e6, t: 40e6 }, { m: 1, p: 8, l: 1, s: 30e6, t: 35e6 }, { m: 1, p: 7, l: 1, s: 20e6, t: 21e6 }]
   const d = data({ products, sales: [sale(1, 1, 1, 90e6, 90e6), sale(8, null, 1, 10e6, 20e6)], kpi: [kpi(1, 1, 1), kpi(8, 1, 1)] })
   assert.deepEqual(c.productGaps(d, products).map((p) => p.name), ['Oil', 'Tab', 'Gel'])
-  const f = c.findings(d, { key: 'ytd', from: 1, to: 8 }, null, [])
+  const f = c.findings(d, { mode: 'ytd', from: 1, to: 8 }, null, [])
   assert.deepEqual(f.map((x) => x.value), ['50%', '80%', '−5.0M', '10%'])
-  assert.ok(!c.findings(d, { key: 'ytd', from: 1, to: 6 }, null, []).some((x) => x.text.includes('since July')))
+  assert.ok(!c.findings(d, { mode: 'ytd', from: 1, to: 6 }, null, []).some((x) => x.text.includes('since July')))
   assert.equal(c.signedM(-10), '0.0M')
 })
 
