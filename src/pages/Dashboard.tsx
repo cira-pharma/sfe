@@ -8,7 +8,7 @@ import { fetchCompanyYear } from '../lib/api/dash'
 import { kpiTone, toneBg } from '../lib/kpi'
 import { cn } from '../lib/utils'
 import { todayIso } from '../lib/norm'
-import { FieldTime, KpiByMonth, ProductGaps, SalesByMonth, Section, StatCard, TeamTable, TerritoryGaps, type TeamRow } from '../features/dashboard/CompanySections'
+import { FieldTime, KpiCharts, ProductGaps, SalesByMonth, Section, StatCard, TeamTable, TerritoryGaps, type TeamRow } from '../features/dashboard/CompanySections'
 import { PeriodFilter } from '../features/dashboard/PeriodFilter'
 import { QuadrantLists, RepMatrix } from '../features/dashboard/RepMatrix'
 import {
@@ -115,7 +115,8 @@ function Company({ d, lineParam, pick, set, onReload }: { d: CompanyData; linePa
   const k = kpiOf(v.kpi)
   const s = salesOf(v.sales)
   const sum = (pick: (r: KpiRow) => number | null) => sumOf(v.kpi, pick)
-  const trend = (f: (rows: KpiRow[]) => number | null) => MONTHS.slice(0, v.months).map((_, i) => f(v.kpiYear.filter((r) => r.m === i + 1)))
+  const point = (i: number, x: number | null) => ({ m: MONTHS[i], v: x, on: i + 1 >= period.from && i + 1 <= period.to })
+  const trend = (f: (rows: KpiRow[]) => number | null) => MONTHS.slice(0, v.months).map((_, i) => point(i, f(v.kpiYear.filter((r) => r.m === i + 1))))
   const org = d.org.filter((o) => line === null || o.l === line)
   const vacant = org.filter((o) => o.r === null)
   const missAm = sum((r) => r.miss_am) / 2
@@ -175,30 +176,28 @@ function Company({ d, lineParam, pick, set, onReload }: { d: CompanyData; linePa
         </div>
       </Card>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Coverage" value={pct(k.coverage)} hint="List doctors visited at least once" spark={trend((r) => kpiOf(r).coverage)} />
-        <StatCard label="PCF" value={pct(k.pcf)} hint={`${fmtInt(sum((r) => r.valid))} of ${fmtInt(sum((r) => r.target))} target visits`} spark={trend((r) => kpiOf(r).pcf)} />
-        <StatCard label="Ach CR, PM" value={pct(k.ach_cr)} hint={`${fmtInt(sum((r) => r.visits))} clinic visits`} spark={trend((r) => kpiOf(r).ach_cr)} />
-        <StatCard label="Call rate AM / PM" value={`${rate(div(sum((r) => r.am), sum((r) => r.days_am)))} / ${rate(div(sum((r) => r.pm), sum((r) => r.days_pm)))}`} hint="Visits per working day. Trend: PM" spark={trend((r) => div(sumOf(r, (x) => x.pm), sumOf(r, (x) => x.days_pm)))} />
-        <StatCard label="Coaching skills" value={v.coaching.avg === null ? 'n/a' : v.coaching.avg.toFixed(2)} hint={`Average score of ${fmtInt(v.coaching.visits)} coaching visits`} spark={v.coachByMonth} />
-        <StatCard label="Missing days" value={fmtInt(Math.round(missAm + missPm))} hint={`AM ${fmtInt(Math.round(missAm))}, PM ${fmtInt(Math.round(missPm))} (half a day per shift)`} spark={trend((r) => (r.length ? (sumOf(r, (x) => x.miss_am) + sumOf(r, (x) => x.miss_pm)) / 2 : null))} />
-        <StatCard label="Leave days" value={fmtInt(sum((r) => r.leave))} hint={`Office work ${fmtInt(sum((r) => r.ow))}, activities ${fmtInt(sum((r) => r.act))}. Any part of a day counts`} spark={trend((r) => (r.length ? sumOf(r, (x) => x.leave) : null))} />
-        <StatCard label="Team today" value={`${org.length - vacant.length} of ${org.length}`} hint={`areas filled, ${vacant.length} vacant`} />
+      <KpiCharts rows={scope(d.kpi, { from: 1, to: 12 }, line)} months={v.months} period={period} facts={{
+        total: '',
+        pcf: `${fmtInt(sum((r) => r.valid))} of ${fmtInt(sum((r) => r.target))} target visits.`,
+        coverage: `${fmtInt(sum((r) => r.covered))} of ${fmtInt(sum((r) => r.list))} doctors, added up over the months.`,
+        ach_cr: `${fmtInt(sum((r) => r.visits))} of ${fmtInt(Math.round(sum((r) => r.expected)))} visits.`,
+      }} />
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <StatCard label="PM call rate" value={rate(div(sum((r) => r.pm), sum((r) => r.days_pm)))} hint="Clinic visits per rep per PM working day" months={trend((r) => div(sumOf(r, (x) => x.pm), sumOf(r, (x) => x.days_pm)))} fmt={(x) => x.toFixed(1)} />
+        <StatCard label="AM call rate" value={rate(div(sum((r) => r.am), sum((r) => r.days_am)))} hint="Hospital and AM center visits per rep per AM working day" months={trend((r) => div(sumOf(r, (x) => x.am), sumOf(r, (x) => x.days_am)))} fmt={(x) => x.toFixed(1)} />
+        <StatCard label="Coaching skills" value={v.coaching.avg === null ? 'n/a' : v.coaching.avg.toFixed(2)} hint={v.coaching.visits === 0 ? 'No coaching visits uploaded for this period' : `Average score of ${fmtInt(v.coaching.visits)} coaching visits`} months={v.coachByMonth.map((x, i) => point(i, x))} fmt={(x) => x.toFixed(1)} />
+        <StatCard label="Missing days" value={fmtInt(Math.round(missAm + missPm))} hint={`AM ${fmtInt(Math.round(missAm))}, PM ${fmtInt(Math.round(missPm))}. A missing shift counts as half a day`} months={trend((r) => (r.length ? (sumOf(r, (x) => x.miss_am) + sumOf(r, (x) => x.miss_pm)) / 2 : null))} fmt={(x) => fmtInt(Math.round(x))} />
+        <StatCard label="Leave days" value={fmtInt(sum((r) => r.leave))} hint={`Also ${fmtInt(sum((r) => r.ow))} office work days and ${fmtInt(sum((r) => r.act))} activity days`} months={trend((r) => (r.length ? sumOf(r, (x) => x.leave) : null))} fmt={(x) => fmtInt(x)} />
+        <Card className="flex min-w-0 flex-col p-5">
+          <h3 className="font-display text-base font-bold">Team today</h3>
+          <div className="tnum font-display text-kpi font-extrabold tracking-tight">{org.length - vacant.length} of {org.length}</div>
+          <p className="text-13 text-muted-foreground">areas have a rep. Vacant areas ({vacant.length}):</p>
+          <div className="mt-3 flex flex-wrap gap-1.5">{vacant.map((o) => <Badge key={`${o.l}|${o.n}`}>{o.n}, {lines.get(o.l)}</Badge>)}</div>
+        </Card>
       </div>
 
-      {!period.kpiOnly && (
-        <>
-          <RepMatrix points={v.points} highSales={highSales} highKpi={v.highKpi} kpiIsAverage={ownKpi === null} onHighSales={(x) => setHighSales(x ?? 1)} onHighKpi={setOwnKpi} resigned={resigned} onResigned={setResigned}
-            selected={selected} onSelect={setSelected} lines={lines} managers={managerNames}
-            note={line === null && tooNew > 0 ? `${tooNew} active reps have no sales month yet, so they are not on the chart.` : undefined} />
-          <QuadrantLists points={v.points} selected={selected} onSelect={(id) => { setSelected(id); document.getElementById('rep-matrix')?.scrollIntoView({ block: 'start' }) }} lines={lines} />
-        </>
-      )}
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        {last > 0 && <SalesByMonth rows={scope(d.sales, { from: 1, to: last }, line)} last={last} from={period.from} to={period.to} />}
-        <KpiByMonth rows={scope(d.kpi, { from: 1, to: 12 }, line)} last={v.months} />
-      </div>
+      {last > 0 && <SalesByMonth rows={scope(d.sales, { from: 1, to: last }, line)} last={last} from={period.from} to={period.to} />}
 
       <Section title="Lines"><TeamTable kpiOnly={period.kpiOnly} head="Line" rows={lineRows} /></Section>
       <Section title="District managers" hint={period.kpiOnly ? 'Lowest Total KPI first' : `Teams as of ${MONTHS[last - 1]}, lowest sales achievement first. Includes sales of their vacant territories.`}><TeamTable kpiOnly={period.kpiOnly} head="Manager" rows={managerRows} /></Section>
@@ -209,12 +208,16 @@ function Company({ d, lineParam, pick, set, onReload }: { d: CompanyData; linePa
           <TerritoryGaps rows={v.territories} reps={repNames} lines={lines} period={period.label} repMonth={MONTHS[last - 1]} />
         </div>
       )}
-      <div className="grid gap-4 xl:grid-cols-2">
-        <FieldTime rows={v.kpi} lines={[...lines].filter(([id]) => line === null || id === line)} />
-        <Section title="Vacant areas today" hint={`${vacant.length} of ${org.length} areas have no rep this month`}>
-          <div className="flex flex-wrap gap-2">{vacant.map((o) => <Badge key={`${o.l}|${o.n}`}>{o.n}, {lines.get(o.l)}</Badge>)}</div>
-        </Section>
-      </div>
+      <FieldTime rows={v.kpi} lines={[...lines].filter(([id]) => line === null || id === line)} />
+
+      {!period.kpiOnly && (
+        <>
+          <RepMatrix points={v.points} highSales={highSales} highKpi={v.highKpi} kpiIsAverage={ownKpi === null} onHighSales={(x) => setHighSales(x ?? 1)} onHighKpi={setOwnKpi} resigned={resigned} onResigned={setResigned}
+            selected={selected} onSelect={setSelected} lines={lines} managers={managerNames}
+            note={line === null && tooNew > 0 ? `${tooNew} active reps have no sales month yet, so they are not on the chart.` : undefined} />
+          <QuadrantLists points={v.points} selected={selected} onSelect={(id) => { setSelected(id); document.getElementById('rep-matrix')?.scrollIntoView({ block: 'start' }) }} lines={lines} />
+        </>
+      )}
     </>
   )
 }

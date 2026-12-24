@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
-import { Bar, CartesianGrid, Cell, ComposedChart, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, type LabelProps } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, type LabelProps } from 'recharts'
 import { ChartTip, axisProps } from '../../components/app/charts'
 import { Badge, Card } from '../../components/ui/misc'
-import { kpiTone } from '../../lib/kpi'
+import { kpiTone, toneText } from '../../lib/kpi'
 import { cn } from '../../lib/utils'
 import { fmtInt, fmtPct, fmtRate } from './kpiMath'
 import { MONTHS, QUADRANTS, countQuadrants, div, fmtM, kpiOf, lastKpiMonth, salesOf, signedM, sumOf, type KpiRow, type ProductGap, type RepPoint, type SalesRow, type TerritoryGap } from './companyMath'
@@ -21,28 +21,94 @@ export function Section({ title, hint, children, className }: { title: string; h
 
 export const PctBadge = ({ v }: { v: number | null }) => <Badge tone={v === null ? 'neutral' : kpiTone(v, 1)} className="tnum">{v === null ? 'n/a' : fmtPct(v)}</Badge>
 
-/** Tiny trend line of a card; months without a value leave a gap. */
-export function Spark({ values, label }: { values: (number | null)[]; label: string }) {
-  if (values.filter((v) => v !== null).length < 3) return null
+export interface MonthValue { m: string; v: number | null; on: boolean }
+
+/** One column per month with its value written on it, so no axis has to be read. Months outside the period are faded. */
+function MonthColumns({ data, label, fmt, tip, color, height }: { data: MonthValue[]; label: string; fmt: (v: number) => string; tip: (v: number) => string; color: string; height: number }) {
+  const max = Math.max(0, ...data.map((d) => d.v ?? 0))
+  const text = (p: LabelProps) => {
+    const d = data[Number(p.index)]
+    if (!d || d.v === null) return null
+    return <text x={Number(p.x) + Number(p.width) / 2} y={Number(p.y) - 6} textAnchor="middle" className={cn('tnum', Number(p.width) < 22 ? 'text-[10px]' : 'text-xs', d.on ? 'fill-foreground font-semibold' : 'fill-muted-foreground')}>{fmt(d.v)}</text>
+  }
   return (
-    <div role="img" aria-label={`${label} by month`} className="mt-auto h-10 pt-2">
+    <div role="img" aria-label={`${label} by month: ${data.filter((d) => d.v !== null).map((d) => `${d.m} ${fmt(d.v ?? 0)}`).join(', ')}`} style={{ height }}>
       <ResponsiveContainer>
-        <LineChart data={values.map((v) => ({ v }))} margin={{ top: 3, right: 2, left: 2, bottom: 3 }}>
-          <YAxis hide domain={['dataMin', 'dataMax']} />
-          <Line dataKey="v" stroke="hsl(var(--sec, var(--sec-default)))" strokeWidth={2} dot={false} isAnimationActive={false} />
-        </LineChart>
+        <BarChart data={data} margin={{ top: 20, right: 0, left: 0, bottom: 0 }} barCategoryGap="18%">
+          <XAxis dataKey="m" {...axisProps} interval={0} height={24} />
+          <YAxis hide domain={[0, max > 0 ? max : 1]} />
+          <Tooltip content={<ChartTip fmt={tip} />} cursor={{ fill: 'hsl(var(--muted))' }} />
+          <Bar dataKey="v" name={label} fill={color} maxBarSize={36} radius={[4, 4, 0, 0]} isAnimationActive={false}>
+            {data.map((d) => <Cell key={d.m} fillOpacity={d.on ? 1 : 0.3} />)}
+            <LabelList dataKey="v" content={text} />
+          </Bar>
+        </BarChart>
       </ResponsiveContainer>
     </div>
   )
 }
 
-export function StatCard({ label, value, hint, spark }: { label: string; value: string; hint: ReactNode; spark?: (number | null)[] }) {
+/** "Nov is 2.9 points above Oct": the last two months of the period, nothing when the last one is not finished. */
+function lastChange(data: MonthValue[]): string | null {
+  const on = data.filter((d) => d.on && d.v !== null)
+  const [a, b] = on.slice(-2)
+  if (!a || !b || a.v === null || b.v === null) return null
+  const pts = Math.round((b.v - a.v) * 1000) / 10
+  return pts === 0 ? `${b.m} is the same as ${a.m}.` : `${b.m} is ${Math.abs(pts).toFixed(1)} points ${pts > 0 ? 'above' : 'below'} ${a.m}.`
+}
+
+export type KpiKey = 'total' | 'coverage' | 'pcf' | 'ach_cr'
+const KPI_CHARTS: { key: KpiKey; name: string; meaning: string; color: string }[] = [
+  { key: 'total', name: 'Total KPI', meaning: 'PCF 50% + Coverage 35% + Ach CR 15%', color: 'var(--chart-1)' },
+  { key: 'pcf', name: 'PCF', meaning: 'Visits done out of the visits each doctor should get. Half of Total KPI', color: 'var(--chart-3)' },
+  { key: 'coverage', name: 'Coverage', meaning: 'List doctors visited at least once in the month', color: 'var(--chart-2)' },
+  { key: 'ach_cr', name: 'Ach CR (PM)', meaning: 'Clinic visits done out of the call rate target', color: 'var(--chart-5)' },
+]
+
+/** A large chart per KPI: the figure of the period, what it means, then every month. */
+export function KpiCharts({ rows, months, period, facts }: { rows: KpiRow[]; months: number; period: { from: number; to: number; label: string; kpiOnly: boolean }; facts: Record<KpiKey, string> }) {
+  const byMonth = MONTHS.slice(0, months).map((m, i) => ({ m, on: i + 1 >= period.from && i + 1 <= period.to, k: kpiOf(rows.filter((r) => r.m === i + 1)) }))
+  const now = kpiOf(rows.filter((r) => r.m >= period.from && r.m <= period.to))
+  const lastKpi = lastKpiMonth(rows)
+  const next = lastKpi > months ? kpiOf(rows.filter((r) => r.m === lastKpi)).total : null
   return (
-    <Card className="card-lift flex min-w-0 flex-col p-4">
-      <h3 className="text-13 font-semibold text-muted-foreground">{label}</h3>
+    <section aria-labelledby="kpi-charts" className="space-y-4">
+      <div>
+        <h2 id="kpi-charts" className="font-display text-lg font-bold">Field KPIs by month</h2>
+        <p className="text-sm text-muted-foreground">The large figures cover the whole period: {period.label}.{next !== null && ` ${MONTHS[lastKpi - 1]} so far: Total KPI ${fmtPct(next)}, the month is not finished.`}</p>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {KPI_CHARTS.map((c) => {
+          const data = byMonth.map((x) => ({ m: x.m, on: x.on, v: x.k[c.key] }))
+          const change = period.kpiOnly ? null : lastChange(data)
+          return (
+            <Card key={c.key} className="min-w-0 p-5">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-bold">{c.name}</h3>
+                  <p className="text-13 text-muted-foreground">{c.meaning}</p>
+                </div>
+                <PctBig v={now[c.key]} />
+              </div>
+              <div className="mt-3"><MonthColumns data={data} label={c.name} fmt={(v) => fmtPct(v, 0)} tip={(v) => fmtPct(v)} color={c.color} height={220} /></div>
+              <p className="mt-2 text-13 text-muted-foreground">{[facts[c.key], change].filter(Boolean).join(' ')}</p>
+            </Card>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+const PctBig = ({ v }: { v: number | null }) => <span className={`tnum shrink-0 font-display text-4xl font-extrabold tracking-tight ${toneText[v === null ? 'neutral' : kpiTone(v, 1)]}`}>{v === null ? 'n/a' : fmtPct(v)}</span>
+
+export function StatCard({ label, value, hint, months, fmt }: { label: string; value: string; hint: ReactNode; months?: MonthValue[]; fmt?: (v: number) => string }) {
+  return (
+    <Card className="flex min-w-0 flex-col p-5">
+      <h3 className="font-display text-base font-bold">{label}</h3>
       <div className="tnum font-display text-kpi font-extrabold tracking-tight">{value}</div>
-      <p className="text-xs text-muted-foreground">{hint}</p>
-      {spark && <Spark values={spark} label={label} />}
+      <p className="text-13 text-muted-foreground">{hint}</p>
+      {months && fmt && <div className="mt-auto pt-3"><MonthColumns data={months} label={label} fmt={fmt} tip={fmt} color="var(--chart-1)" height={140} /></div>}
     </Card>
   )
 }
@@ -90,36 +156,6 @@ export function SalesByMonth({ rows, last, from, to }: { rows: SalesRow[]; last:
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-    </Section>
-  )
-}
-
-const KPI_LINES = [{ key: 'total', name: 'Total KPI', color: 'var(--chart-1)' }, { key: 'coverage', name: 'Coverage', color: 'var(--chart-2)' }, { key: 'pcf', name: 'PCF', color: 'var(--chart-3)' }] as const
-
-export function KpiByMonth({ rows, last }: { rows: KpiRow[]; last: number }) {
-  const data = MONTHS.slice(0, last).map((m, i) => ({ m, ...kpiOf(rows.filter((r) => r.m === i + 1)) }))
-  const vals = data.flatMap((d) => [d.total, d.coverage, d.pcf]).filter((v): v is number => v !== null)
-  const min = vals.length ? Math.max(0, Math.floor((Math.min(...vals) - 0.02) * 10) / 10) : 0
-  const ticks = Array.from({ length: Math.round((1 - min) * 10) + 1 }, (_, i) => Math.round((min + i / 10) * 10) / 10)
-  const lastKpi = lastKpiMonth(rows)
-  const next = lastKpi > last ? lastKpi : 0
-  const now = next > 0 ? kpiOf(rows.filter((r) => r.m === next)) : null
-  const pct = (v: number | null) => (v === null ? 'n/a' : fmtPct(v))
-  return (
-    <Section title="KPI by month">
-      <div className="mb-2 flex flex-wrap gap-4 text-xs text-muted-foreground">{KPI_LINES.map((l) => <Key key={l.key} color={l.color} name={l.name} line />)}</div>
-      <div role="img" aria-label="Total KPI, Coverage and PCF by month" className="h-64">
-        <ResponsiveContainer>
-          <LineChart data={data} margin={{ top: 8, right: 10, left: -8, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
-            <XAxis dataKey="m" {...axisProps} />
-            <YAxis {...axisProps} domain={[min, 1]} ticks={ticks} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
-            <Tooltip content={<ChartTip fmt={(v) => fmtPct(v)} />} cursor={{ stroke: 'hsl(var(--border))' }} />
-            {KPI_LINES.map((l) => <Line key={l.key} dataKey={l.key} name={l.name} stroke={l.color} strokeWidth={l.key === 'total' ? 3 : 2} dot={{ r: 3, strokeWidth: 0, fill: l.color }} activeDot={{ r: 5 }} isAnimationActive={false} />)}
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-      <p className="mt-2 text-13 text-muted-foreground">Axis starts at {Math.round(min * 100)}%.{now && ` ${MONTHS[next - 1]} so far (no sales file yet): Total KPI ${pct(now.total)}, Coverage ${pct(now.coverage)}, PCF ${pct(now.pcf)}.`}</p>
     </Section>
   )
 }
