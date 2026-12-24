@@ -27,6 +27,7 @@
     "test:date-range": "node scripts/dateRange.test.mjs",
     "test:dashboard": "node scripts/dashboardPeriod.test.mjs",
     "test:dashboard-requests": "node scripts/dashboardRequests.test.mjs",
+    "test:company-dashboard": "node scripts/companyDashboard.test.mjs",
     "test:roi": "node scripts/specialityRoi.test.mjs",
     "test:daily": "node scripts/dailyReporting.test.mjs",
     "test:planner": "node scripts/planner.test.mjs",
