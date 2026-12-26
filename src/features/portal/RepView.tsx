@@ -1,26 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarDays, Home, List, Pencil, Plus, UserMinus } from 'lucide-react'
+import { CalendarDays, Home, List, MapPin, Pencil, Pill, Plus, Sparkles, UserMinus } from 'lucide-react'
 import AddWizard from './AddWizard'
 import DoctorSheet from './DoctorSheet'
 import PlannerTab from './PlannerTab'
-import { DetailSheet, RequestsPage, StatusCards, TypeGroups, view } from './Requests'
+import { DetailSheet, RequestsPage, StatusCards, view } from './Requests'
 import PortalShell from './Shell'
 import { deleteItem, portalLookups, submitItems, type Lookups, type PortalMe, type PortalRequest } from './api'
 import { totals, type MainStatus } from './portalLogic'
 import { Empty, ErrorBox, PButton, notify } from './ui'
+import { ActionCard, Hero, ListArt, PlanArt, jump } from './home/Hero'
+import HomeSections from './home/HomeSections'
+import { greeting } from './home/homeLogic'
 import { useRequests } from './useRequests'
 
 type Tab = 'home' | 'requests' | 'planner'
 type Open = { what: 'detail'; id: number } | { what: 'add'; item?: PortalRequest; review?: boolean } | { what: 'deactivate' | 'edit'; item?: PortalRequest }
-
-const Capsule = () => (
-  <svg aria-hidden viewBox="0 0 420 330" className="pointer-events-none absolute -right-10 -top-16 hidden h-[330px] w-[420px] lg:block">
-    <g transform="rotate(-38 230 170)">
-      <rect x="60" y="105" width="340" height="130" rx="65" className="fill-brand-2" /><path d="M230 105h105a65 65 0 010 130H230z" className="fill-brand-red" />
-      <path d="M100 128h225" className="stroke-white/20" strokeWidth="12" strokeLinecap="round" />
-    </g>
-  </svg>
-)
 
 export default function RepView({ me }: { me: PortalMe }) {
   const { rows, err, reload } = useRequests()
@@ -64,25 +58,26 @@ export default function RepView({ me }: { me: PortalMe }) {
   return (
     <PortalShell me={me} nav={nav} onRefresh={() => void reload()} onOpenRequest={(id) => { if (!all.some((r) => r.id === id)) return false; setOpen({ what: 'detail', id }); return true }}>
       {tab === 'home' && (
-        <div className="relative overflow-hidden bg-brand text-white">
-          <div className={`${wrap} relative pb-[76px] pt-3 md:pb-[84px]`}>
-            <Capsule />
-            <h1 className="relative max-w-[17em] text-balance text-[27px] font-semibold leading-tight tracking-tight md:text-[34px]">Keep your doctor list up to date</h1>
-            <p className="relative mt-2 max-w-[46em] text-white/80">Add, remove or correct a doctor, then follow every request until it is done in the CRM.</p>
-            <div className="relative mt-5 flex flex-wrap gap-2.5">
-              <PButton kind="onBrand" className="flex-[1_1_100%] md:flex-none" onClick={() => openForm({ what: 'add' })}><Plus className="h-5 w-5" aria-hidden />Add to my list</PButton>
-              <PButton kind="onBrandOutline" className="flex-[1_1_40%] px-2.5 text-sm md:flex-none md:px-4 md:text-[15px]" onClick={() => openForm({ what: 'deactivate' })}><UserMinus className="h-5 w-5 shrink-0" aria-hidden />Deactivate a doctor</PButton>
-              <PButton kind="onBrandOutline" className="flex-[1_1_40%] px-2.5 text-sm md:flex-none md:px-4 md:text-[15px]" onClick={() => openForm({ what: 'edit' })}><Pencil className="h-5 w-5 shrink-0" aria-hidden />Edit doctor data</PButton>
+        <>
+          <Hero hello={greeting(me.name, new Date().getHours())} title="Your list, your plan, your month." text="Send a request, build your plan, and see your territory and product prices in one place."
+            orbs={[{ label: 'List addition', icon: Plus, onClick: () => openForm({ what: 'add' }) }, { label: 'My AI plan', icon: Sparkles, onClick: () => go('planner') }, { label: 'My territory', icon: MapPin, onClick: () => jump('ph-territory') }, { label: 'My products', icon: Pill, red: true, onClick: () => jump('ph-products') }]} />
+          <div className={`${wrap} relative -mt-14 md:-mt-16`}>
+            <div className="grid gap-3 md:grid-cols-2 md:gap-[18px]">
+              <ActionCard strong title="Add doctors to my list" text="Clinics, centers, hospitals and pharmacies. Send them all in one go." cta="Start a list addition" art={<ListArt />} onClick={() => openForm({ what: 'add' })} />
+              <ActionCard title="Plan my month with AI" text="It reads your own visit history and drafts every day. You drag, change and save." cta="Build my plan" art={<PlanArt />} onClick={() => go('planner')} />
+            </div>
+            <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
+              <PButton className="flex-1 px-2.5 text-sm md:flex-none md:px-4 md:text-[15px]" onClick={() => openForm({ what: 'deactivate' })}><UserMinus className="h-5 w-5 shrink-0" aria-hidden />Deactivate a doctor</PButton>
+              <PButton className="flex-1 px-2.5 text-sm md:flex-none md:px-4 md:text-[15px]" onClick={() => openForm({ what: 'edit' })}><Pencil className="h-5 w-5 shrink-0" aria-hidden />Edit doctor data</PButton>
             </div>
           </div>
-        </div>
+        </>
       )}
       {tab === 'planner' ? <div className="mx-auto max-w-[1480px] space-y-4 px-4 py-5"><PlannerTab /></div> : (
         <div className={wrap}>
           {err && <ErrorBox text={err} />}
-          {!rows ? !err && <div className="skeleton relative mt-[-58px] h-32 !rounded-[18px]" aria-label="Loading" /> : tab === 'home' ? (
+          {!rows ? !err && <div className="skeleton mt-10 h-32 !rounded-[18px]" aria-label="Loading" /> : tab === 'home' ? (
             <>
-              <StatusCards rows={all} hints={hints} value="" onPick={(s) => go('requests', s)} className="-mt-[58px]" />
               {returned.map((r) => (
                 <div key={r.id} className="mt-3.5 flex flex-wrap items-center gap-3.5 rounded-2xl bg-returned-soft px-4 py-3.5">
                   <div className="min-w-0 flex-[1_1_220px]"><b className="block break-words text-left font-semibold" dir="auto">{view(r).name}</b><span>Your manager asked: <bdi>{r.decision_note}</bdi></span></div>
@@ -96,13 +91,13 @@ export default function RepView({ me }: { me: PortalMe }) {
                   <PButton kind="primary" onClick={() => void sendDrafts()}>Send to {me.manager ? 'manager' : 'SFE Team'}</PButton>
                 </div>
               )}
-              <h2 className="mb-3 mt-7 text-xl font-semibold">My requests<span className="tnum ml-2 text-base font-medium text-muted-foreground">{totals(all).sent} sent</span></h2>
-              {all.length ? <TypeGroups rows={all} onOpen={(r) => setOpen({ what: 'detail', id: r.id })} />
-                : <Empty title="No requests yet" text="Add your first doctor and follow it here." />}
+              <h2 className="mb-3 mt-10 text-2xl font-semibold">My requests<span className="tnum ml-2 text-base font-medium text-muted-foreground">{totals(all).sent} sent</span></h2>
+              <StatusCards rows={all} hints={hints} value="" onPick={(s) => go('requests', s)} />
             </>
           ) : <RequestsPage rows={all} title="All my requests" hints={hints} filter={filter} onFilter={setFilter} onOpen={(r) => setOpen({ what: 'detail', id: r.id })} />}
         </div>
       )}
+      {tab === 'home' && <HomeSections />}
       {detail && (
         <DetailSheet key={detail.id} r={detail} asRep onClose={() => setOpen(null)} footer={(detail.status === 'draft' || detail.status === 'edit_requested') && (
           <><PButton kind="danger" onClick={() => void del(detail)}>Delete</PButton><PButton kind="primary" onClick={() => fix(detail)}>{detail.status === 'draft' ? 'Edit' : 'Fix and resend'}</PButton></>

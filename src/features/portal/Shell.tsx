@@ -51,22 +51,22 @@ export default function PortalShell({ me, nav, onOpenRequest, onRefresh, childre
   const unread = notes.filter((n) => !n.is_read).length
   const openNotes = () => { setPanel('notes'); onRefresh(); if (unread) void notificationsRead().catch(() => undefined) }
   const closeNotes = () => { setPanel(null); load() }
-  const ib = 'relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-2 text-white'
+  const ib = 'relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-muted hover:bg-accent'
   return (
     <div className="brand-cira min-h-screen bg-background text-[15px] leading-normal text-foreground">
-      <header className="sticky top-0 z-30 bg-brand text-white">
+      <header className="sticky top-0 z-30 border-b bg-card">
         <div className="mx-auto flex h-16 max-w-[1120px] items-center gap-3 px-4 md:px-6">
           <Logo />
-          <div className="min-w-0 leading-tight"><b className="block truncate font-semibold">{me.name}</b><span className="block truncate text-13 text-white/75">{me.role === 'rep' ? 'Medical rep' : 'Manager'}{me.line ? ` · ${me.line}` : ''}{me.box ? ` · ${me.box}` : ''}</span></div>
+          <div className="min-w-0 leading-tight"><b className="block truncate font-semibold">{me.name}</b><span className="block truncate text-13 text-muted-foreground">{me.role === 'rep' ? 'Medical rep' : 'Manager'}{me.line ? ` · ${me.line}` : ''}{me.box ? ` · ${me.box}` : ''}</span></div>
           <nav aria-label="Main" className="ml-auto hidden gap-1 md:flex">
             {nav.filter((n) => !n.action).map((n) => (
-              <button key={n.key} type="button" aria-current={n.active ? 'page' : undefined} onClick={n.onClick} className={cn('flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl px-4', n.active ? 'bg-white font-semibold text-[hsl(146_82%_17%)]' : 'text-white/85 hover:bg-white/10')}>
+              <button key={n.key} type="button" aria-current={n.active ? 'page' : undefined} onClick={n.onClick} className={cn('flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl px-4', n.active ? 'bg-accent font-semibold text-accent-foreground' : 'text-muted-foreground hover:bg-muted')}>
                 {n.label}{!!n.count && <span className="tnum rounded-[9px] bg-warning-soft px-1.5 text-xs font-semibold leading-5 text-warning">{n.count}</span>}
               </button>
             ))}
           </nav>
           <div className="ml-auto flex gap-1.5 md:ml-0">
-            <button type="button" className={ib} aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} onClick={openNotes}><Bell className="h-5 w-5" aria-hidden />{unread > 0 && <span className="tnum absolute -right-1 -top-1 min-w-5 rounded-full bg-brand-red px-1 text-center text-[11px] font-semibold leading-5">{unread}</span>}</button>
+            <button type="button" className={ib} aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} onClick={openNotes}><Bell className="h-5 w-5" aria-hidden />{unread > 0 && <span className="tnum absolute -right-1 -top-1 min-w-5 rounded-full bg-brand-red px-1 text-center text-white text-[11px] font-semibold leading-5">{unread}</span>}</button>
             <button type="button" className={ib} aria-label="Change PIN" onClick={() => setPanel('pin')}><KeyRound className="h-5 w-5" aria-hidden /></button>
             <button type="button" className={ib} aria-label="Log out" onClick={() => void supabase.auth.signOut()}><LogOut className="h-5 w-5" aria-hidden /></button>
           </div>

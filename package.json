@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test:portal-home": "node --test scripts/portalHome.test.mjs",
     "test:reports": "node scripts/reportMath.test.mjs",
     "test:list": "node scripts/listUpload.test.mjs",
     "test:visits-stats": "node scripts/visitsStats.test.mjs",

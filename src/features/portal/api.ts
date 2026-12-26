@@ -79,3 +79,10 @@ export async function changePin(current: string, next: string): Promise<string |
   const { error } = await supabase.auth.updateUser({ password: pinToPassword(next) })
   return error ? error.message : null
 }
+
+export interface HomeTerritory { name: string; areas: string[]; borders: string[]; bricks: string[] }
+export interface HomeBox { id: number; box: string; line: string; rep: string | null; territories: HomeTerritory[] }
+export interface HomeProduct { name: string; name_ar: string; line: string; ex_factory: number; public_price: number }
+export interface PortalHome { boxes: HomeBox[]; products: HomeProduct[] }
+/** A rep gets his own box, a manager his own boxes, with the products and prices of their lines. */
+export const portalHome = () => rpc<PortalHome>('portal_home')

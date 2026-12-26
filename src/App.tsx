@@ -28,9 +28,10 @@ import ListCleaning from './pages/ListCleaning'
 import Profile from './pages/Profile'
 import DailyReporting from './pages/DailyReporting'
 import MonthlyPlan from './pages/MonthlyPlan'
+import Prices from './pages/Prices'
 import Portal from './pages/Portal'
 
-const BUILT = new Set(['/', '/settings', '/org', '/personnel', '/targets', '/calendar', '/uploads', '/data-quality', '/reports/visits', '/reports/sales', '/reports/coaching', '/list-strategy', '/360', '/daily-reporting', '/monthly-plan', '/list-cleaning', '/account-lookup', '/portal'])
+const BUILT = new Set(['/', '/settings', '/org', '/personnel', '/targets', '/calendar', '/uploads', '/data-quality', '/reports/visits', '/reports/sales', '/reports/coaching', '/list-strategy', '/360', '/daily-reporting', '/monthly-plan', '/list-cleaning', '/account-lookup', '/prices', '/portal'])
 
 /** /reports and /reports?tab=... (old links) -> the section that owns the tab. */
 function LegacyReports() {
@@ -135,6 +136,7 @@ export default function App() {
             <Route path="list-strategy" element={<ListStrategy />} />
             <Route path="list-cleaning" element={<ListCleaning />} />
             <Route path="account-lookup" element={<AccountLookup />} />
+            <Route path="prices" element={<Prices />} />
             <Route path="360" element={<Profile />} />
             <Route path="daily-reporting" element={<DailyReporting />} />
             <Route path="monthly-plan" element={<MonthlyPlan />} />

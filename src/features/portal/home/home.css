@@ -1,0 +1,58 @@
+/* Rep Portal Home. Everything rests in its final place: an animation only says where it comes from. */
+.ph-word { display: inline-block; animation: ph-rise .8s cubic-bezier(.2,.8,.2,1) backwards; }
+.ph-orb { animation: ph-pop .7s cubic-bezier(.3,1.5,.5,1) backwards, ph-bob 6s ease-in-out infinite; }
+.ph-ring, .ph-sway { transform-origin: 300px 230px; }
+.ph-ring { animation: ph-spin 60s linear infinite; }
+.ph-sway { animation: ph-sway 8s ease-in-out infinite; }
+.ph-half-a { transform: translateY(-46px); animation: ph-closed 1.2s .3s cubic-bezier(.3,1.35,.5,1) backwards; }
+.ph-half-b { transform: translateY(46px); animation: ph-closed 1.2s .3s cubic-bezier(.3,1.35,.5,1) backwards; }
+.ph-grain { animation: ph-grain 5s linear infinite; }
+.ph-act { animation: ph-rise .8s .35s cubic-bezier(.2,.8,.2,1) backwards; transition: translate .3s; }
+.ph-act:hover { translate: 0 -6px; }
+.ph-slot { animation: ph-slot 6s infinite both; }
+.ph-cell { animation: ph-cell 7s infinite both; }
+.ph-sign { position: relative; padding-top: 28px; transform-origin: 50% 0; animation: ph-swing 1.9s cubic-bezier(.3,.9,.4,1) backwards; }
+.ph-sign::before, .ph-sign::after { content: ''; position: absolute; top: 0; left: 22px; width: 2px; height: 30px; background: #6E8878; }
+.ph-sign::after { left: auto; right: 22px; }
+.ph-road { animation: ph-road 2.5s linear infinite; }
+.ph-line { animation: ph-line 1.6s linear infinite; }
+.ph-pack { transform-origin: 50% 100%; transition: transform .45s cubic-bezier(.3,1.5,.5,1); }
+.ph-prod:hover .ph-pack { transform: translateY(-12px) rotate(-4deg); }
+.ph-tag { position: relative; padding: 5px 18px 7px 28px; border-radius: 8px 16px 16px 8px; background: #FFF3C9; color: #57430A; text-align: start; line-height: 1.25; transform-origin: 10px 50%; animation: ph-tag 4s ease-in-out infinite; }
+.ph-tag::before { content: ''; position: absolute; left: 10px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 8px; background: hsl(var(--background)); }
+.ph-person { filter: drop-shadow(0 26px 26px #14482C33); }
+.ph-photo, .ph-half { transition: transform .6s cubic-bezier(.3,1.3,.5,1); }
+.ph-photo img { transition: transform .9s; }
+.ph-person:hover img { transform: scale(1.05); }
+.ph-half::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 34%; background: linear-gradient(90deg, #fff0, #ffffff2e, #fff0); transform: translateX(-120%); animation: ph-shine 7s ease-in-out infinite; }
+@media (min-width: 768px) {
+  .ph-person:hover .ph-photo { transform: translateX(-10px); }
+  .ph-person:hover .ph-half { transform: translateX(10px); }
+}
+/* sections arrive while the page scrolls; a browser without scroll timelines shows them in place */
+@supports (animation-timeline: view()) {
+  .ph-in { animation: ph-rise linear backwards; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+  .ph-pack { animation: ph-drop linear backwards; animation-timeline: view(); animation-range: entry 10% entry 90%; }
+  .ph-photo { animation: ph-from-left linear backwards; animation-timeline: view(); animation-range: entry 10% entry 100%; }
+  .ph-half { animation: ph-from-right linear backwards; animation-timeline: view(); animation-range: entry 10% entry 100%; }
+}
+@keyframes ph-rise { from { opacity: 0; transform: translateY(34px); } }
+@keyframes ph-pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes ph-bob { 50% { translate: 0 -12px; } }
+@keyframes ph-spin { to { transform: rotate(360deg); } }
+@keyframes ph-sway { 50% { transform: translateY(-12px) rotate(4deg); } }
+@keyframes ph-closed { from { transform: none; } }
+@keyframes ph-grain { 0% { opacity: 0; transform: none; } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), -210px) scale(1.3); } }
+@keyframes ph-slot { 0%, 8% { opacity: 0; transform: translateX(46px); } 18%, 86% { opacity: 1; transform: none; } 94%, 100% { opacity: 0; transform: none; } }
+@keyframes ph-cell { 0%, 6% { opacity: 0; transform: translateY(-22px); } 13%, 88% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; } }
+@keyframes ph-swing { 0% { opacity: 0; transform: rotate(-16deg) translateY(-50px); } 30% { opacity: 1; transform: rotate(9deg); } 55% { transform: rotate(-5deg); } 78% { transform: rotate(2deg); } }
+@keyframes ph-road { to { stroke-dashoffset: -60; } }
+@keyframes ph-line { to { stroke-dashoffset: -24; } }
+@keyframes ph-tag { 50% { transform: rotate(3deg); } }
+@keyframes ph-shine { 0%, 55% { transform: translateX(-120%); } 100% { transform: translateX(420%); } }
+@keyframes ph-drop { from { opacity: 0; translate: 0 -70px; rotate: 14deg; } }
+@keyframes ph-from-left { from { translate: -90px 0; } }
+@keyframes ph-from-right { from { translate: 90px 0; } }
+@media (prefers-reduced-motion: reduce) {
+  [class*='ph-'], .ph-half::before { animation: none !important; transition: none !important; }
+}

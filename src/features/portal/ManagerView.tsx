@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Check, Inbox, List, X } from 'lucide-react'
+import { Check, Home, Inbox, List, MapPin, Pill, Users, X } from 'lucide-react'
 import { cn, initials } from '../../lib/utils'
-import { DetailSheet, GroupBar, RequestsPage, dupText, view } from './Requests'
+import { DetailSheet, GroupBar, RequestsPage, StatusCards, dupText, view } from './Requests'
 import PortalShell from './Shell'
 import { managerDecide, managerDups, managerUndo, type Decision, type DupHint, type PortalMe, type PortalRequest } from './api'
 import { dayText, groupByType, type MainStatus } from './portalLogic'
 import { Block, Chip, Empty, ErrorBox, PButton, Sheet, inputCls, notify } from './ui'
+import { ActionCard, Hero, ListArt, SignsArt, jump } from './home/Hero'
+import HomeSections from './home/HomeSections'
+import { greeting } from './home/homeLogic'
 import { useRequests } from './useRequests'
 
+type Tab = 'home' | 'review' | 'history'
 const HINTS: Record<MainStatus, string> = { under_manager: 'Waiting for you', under_sfe: 'Approved by you', completed: 'Added to the CRM', rejected: 'With the reason' }
 const QUICK = ['Already on another rep’s list', 'Outside your territory', 'Not a target speciality']
 const count = (n: number) => (n === 1 ? '1 request' : `${n} requests`)
@@ -38,7 +42,7 @@ function ReviewGroup({ type, n, picked, children }: { type: string; n: number; p
 export default function ManagerView({ me }: { me: PortalMe }) {
   const { rows, err, reload } = useRequests()
   const [dups, setDups] = useState<Map<number, DupHint>>(new Map())
-  const [tab, setTab] = useState<'review' | 'history'>('review')
+  const [tab, setTab] = useState<Tab>('home')
   const [filter, setFilter] = useState<MainStatus | ''>('')
   const [who, setWho] = useState<number | null>(null)
   const [sel, setSel] = useState<Set<number>>(new Set())
@@ -75,8 +79,9 @@ export default function ManagerView({ me }: { me: PortalMe }) {
     setBusy(false)
   }
 
-  const go = (t: 'review' | 'history') => { setTab(t); setFilter(''); window.scrollTo(0, 0); void reload() }
+  const go = (t: Tab, f: MainStatus | '' = '') => { setTab(t); setFilter(f); window.scrollTo(0, 0); void reload() }
   const nav = [
+    { key: 'home', label: 'Home', icon: Home, active: tab === 'home', onClick: () => go('home') },
     { key: 'review', label: 'To review', icon: Inbox, count: pending.length, active: tab === 'review', onClick: () => go('review') },
     { key: 'history', label: 'History', icon: List, active: tab === 'history', onClick: () => go('history') },
   ]
@@ -90,7 +95,23 @@ export default function ManagerView({ me }: { me: PortalMe }) {
   )
   return (
     <PortalShell me={me} nav={nav} onRefresh={() => void reload()} onOpenRequest={(id) => { if (!all.some((r) => r.id === id)) return false; setOpenId(id); return true }}>
-      <div className="mx-auto max-w-[1120px] px-4 md:px-6">
+      {tab === 'home' && (
+        <>
+          <Hero hello={greeting(me.name, new Date().getHours())} title={!rows || !pending.length ? 'Your team, their list, one place.' : pending.length === 1 ? 'One request is waiting for your answer.' : `${pending.length} requests are waiting for your answer.`} text="Decide on requests, see who covers what, and check product prices in one place."
+            orbs={[{ label: 'Requests', icon: Inbox, onClick: () => go('review') }, { label: 'My team', icon: MapPin, onClick: () => jump('ph-territory') }, { label: 'SFE Team', icon: Users, onClick: () => jump('ph-team') }, { label: 'Products', icon: Pill, red: true, onClick: () => jump('ph-products') }]} />
+          <div className="relative mx-auto -mt-14 max-w-[1120px] px-4 md:-mt-16 md:px-6">
+            <div className="grid gap-3 md:grid-cols-2 md:gap-[18px]">
+              <ActionCard strong title={pending.length ? `Review ${count(pending.length)}` : 'Review requests'} text="Additions and deactivations from your reps. Approve one, or all of a rep at once." cta="Open requests" art={<ListArt />} onClick={() => go('review')} />
+              <ActionCard title="See my team on the ground" text="Each rep, their territories and the Arabic names of the areas they cover." cta="Open my team" art={<SignsArt />} onClick={() => jump('ph-territory')} />
+            </div>
+            <ErrorBox text={err} />
+            <h2 className="mb-3 mt-10 text-2xl font-semibold">My team’s requests</h2>
+            {rows ? <StatusCards rows={all} hints={HINTS} value="" onPick={(s) => (s === 'under_manager' ? go('review') : go('history', s))} /> : !err && <div className="skeleton h-32 !rounded-[18px]" aria-label="Loading" />}
+          </div>
+          <HomeSections manager />
+        </>
+      )}
+      {tab !== 'home' && <div className="mx-auto max-w-[1120px] px-4 md:px-6">
         <h1 className="sr-only">{tab === 'review' ? 'Requests to review' : 'History'}</h1>
         <ErrorBox text={err} />
         {!rows ? !err && <div className="skeleton mt-6 h-64 !rounded-[18px]" aria-label="Loading" /> : tab === 'history'
@@ -141,7 +162,7 @@ export default function ManagerView({ me }: { me: PortalMe }) {
               </div>
             </div>
           )}
-      </div>
+      </div>}
       {tab === 'review' && picked.length > 0 && !detail && !ask && (
         <div className="pointer-events-none fixed inset-x-0 bottom-[84px] z-30 flex justify-center px-2 md:bottom-5">
           <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-[18px] bg-foreground py-2 pl-3.5 pr-2 text-sm text-background shadow-pop md:gap-2">

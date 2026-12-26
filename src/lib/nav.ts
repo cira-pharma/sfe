@@ -13,6 +13,7 @@ import {
   SearchCheck,
   Settings,
   ShieldCheck,
+  Tag,
   Target,
   Upload,
   UserPlus,
@@ -67,6 +68,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/personnel', label: 'Personnel', description: 'Hire, resign and transfer reps; assign managers.', icon: Users },
       { to: '/org', label: 'Org & Territories', description: 'Boxes, territories and aliases.', icon: Building2 },
+      { to: '/prices', label: 'Product Prices', description: 'X-Factory and public price of every product.', icon: Tag },
       { to: '/targets', label: 'Targets', description: 'Call-rate targets per box per shift.', icon: Target },
       { to: '/calendar', label: 'Calendar', description: 'Holidays and working days per month.', icon: CalendarDays },
     ],
