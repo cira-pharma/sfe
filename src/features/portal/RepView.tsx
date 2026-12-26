@@ -3,10 +3,10 @@ import { CalendarDays, Home, List, Pencil, Plus, UserMinus } from 'lucide-react'
 import AddWizard from './AddWizard'
 import DoctorSheet from './DoctorSheet'
 import PlannerTab from './PlannerTab'
-import { DetailSheet, RequestsPage, Row, RowList, StatusCards, view } from './Requests'
+import { DetailSheet, RequestsPage, StatusCards, TypeGroups, view } from './Requests'
 import PortalShell from './Shell'
 import { deleteItem, portalLookups, submitItems, type Lookups, type PortalMe, type PortalRequest } from './api'
-import type { MainStatus } from './portalLogic'
+import { totals, type MainStatus } from './portalLogic'
 import { Chip, Empty, ErrorBox, PButton, notify } from './ui'
 import { useRequests } from './useRequests'
 
@@ -35,7 +35,6 @@ export default function RepView({ me }: { me: PortalMe }) {
   const all = useMemo(() => rows ?? [], [rows])
   const drafts = all.filter((r) => r.status === 'draft')
   const returned = all.filter((r) => r.status === 'edit_requested')
-  const latest = all.filter((r) => r.status !== 'draft' && r.status !== 'edit_requested').sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 5)
   const detail = open?.what === 'detail' ? all.find((r) => r.id === open.id) : undefined
   const to = me.manager ?? 'the SFE Team'
   const hints: Record<MainStatus, string> = { under_manager: me.manager ? `With ${me.manager}` : 'With your manager', under_sfe: 'With the SFE Team', completed: 'Added to the CRM', rejected: 'Open to see why' }
@@ -97,8 +96,8 @@ export default function RepView({ me }: { me: PortalMe }) {
                   <PButton kind="primary" onClick={() => void sendDrafts()}>Send to {me.manager ? 'manager' : 'SFE Team'}</PButton>
                 </div>
               )}
-              <div className="mb-3 mt-7 flex flex-wrap items-center gap-2.5"><h2 className="mr-auto text-xl font-semibold">Latest requests</h2>{all.length > 0 && <Chip onClick={() => go('requests')}>See all requests</Chip>}</div>
-              {latest.length ? <RowList>{latest.map((r) => <Row key={r.id} r={r} onOpen={() => setOpen({ what: 'detail', id: r.id })} />)}</RowList>
+              <div className="mb-3 mt-7 flex flex-wrap items-center gap-2.5"><h2 className="mr-auto text-xl font-semibold">My requests<span className="tnum ml-2 text-base font-medium text-muted-foreground">{totals(all).sent} sent</span></h2>{all.length > 0 && <Chip onClick={() => go('requests')}>See all requests</Chip>}</div>
+              {all.length ? <TypeGroups rows={all} limit={5} onOpen={(r) => setOpen({ what: 'detail', id: r.id })} />
                 : <Empty title="No requests yet" text="Add your first doctor and follow it here." />}
             </>
           ) : <RequestsPage rows={all} title="All my requests" hints={hints} filter={filter} onFilter={setFilter} onOpen={(r) => setOpen({ what: 'detail', id: r.id })} />}

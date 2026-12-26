@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { AlertTriangle, Building2, Check, ChevronRight, Hospital, Pencil, Pill, Stethoscope, Sunrise, Truck, UserMinus, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Building2, Check, ChevronDown, ChevronRight, Hospital, Pencil, Pill, Stethoscope, Sunrise, Truck, UserMinus, X, type LucideIcon } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { statusHistory, type DupHint, type HistoryRow, type PortalRequest } from './api'
-import { KIND_LABEL, MAIN_STATUSES, STATUS_LABEL, TYPE_ONE, buildSteps, dayText, monthText, rejectedBySfe, shownStatus, type MainStatus, type PortalKind, type StepState } from './portalLogic'
+import { KIND_LABEL, MAIN_STATUSES, STATUS_LABEL, TYPE_ONE, buildSteps, dayText, groupByType, rejectedBySfe, shownStatus, totals, type MainStatus, type PortalKind, type PortalStatus, type StepState } from './portalLogic'
 import { rowCells } from './RequestList'
 import { Chip, Empty, LOOK, Sheet, inputCls } from './ui'
 
@@ -49,8 +49,6 @@ export function Row({ r, showRep, statusLabel, onOpen }: { r: PortalRequest; sho
   )
 }
 
-export const RowList = ({ children }: { children: ReactNode }) => <div className="divide-y overflow-hidden rounded-[18px] border bg-card">{children}</div>
-
 export function StatusCards({ rows, hints, value, onPick, className }: { rows: PortalRequest[]; hints: Record<MainStatus, string>; value: MainStatus | ''; onPick: (s: MainStatus) => void; className?: string }) {
   return (
     <div className={cn('relative grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3', className)}>
@@ -66,31 +64,81 @@ export function StatusCards({ rows, hints, value, onPick, className }: { rows: P
   )
 }
 
-/** Status cards + search + kind filter + months. The same page serves the rep (My requests) and the manager (History). */
+type Pick = Exclude<PortalStatus, 'in_progress'> | ''
+const countText = (n: number) => `${n} ${n === 1 ? 'request' : 'requests'} sent`
+
+/** One account type: its totals (tap a total to see only those requests) and its requests under it. */
+function TypeGroup({ type, rows, startOpen, startPick = '', limit, showRep, onOpen }: {
+  type: string; rows: PortalRequest[]; startOpen: boolean; startPick?: Pick; limit: number; showRep?: boolean; onOpen: (r: PortalRequest) => void
+}) {
+  const [open, setOpen] = useState(startOpen)
+  const [pick, setPick] = useState<Pick>(startPick)
+  const [full, setFull] = useState(false)
+  const Icon = TYPE_ICON[type] ?? Stethoscope
+  const t = totals(rows)
+  const list = pick ? rows.filter((r) => shownStatus(r.status) === pick) : rows
+  const seen = full ? list : list.slice(0, limit)
+  const choose = (s: Pick) => { setPick(open && pick === s ? '' : s); setOpen(true); setFull(false) }
+  const extra = ([['edit_requested', showRep ? 'Returned to rep' : 'Returned to you'], ['draft', 'Not sent yet']] as const).filter(([k]) => t[k] > 0)
+  return (
+    <section aria-label={type} className="overflow-hidden rounded-[18px] border bg-card">
+      <div className="gap-4 p-3.5 md:px-[18px] lg:flex lg:items-center">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center gap-3 text-start lg:w-auto lg:flex-1">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-accent text-primary"><Icon className="h-5 w-5" aria-hidden /></span>
+          <span className="min-w-0 flex-1"><b className="block text-lg font-semibold leading-tight">{type}</b><span className="tnum text-sm text-muted-foreground">{countText(t.sent)}</span></span>
+          <ChevronDown className={cn('h-5 w-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} aria-hidden />
+        </button>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:mt-0 lg:w-[660px]">
+          {MAIN_STATUSES.map((s) => (
+            <button key={s} type="button" aria-pressed={pick === s} disabled={!t[s]} onClick={() => choose(s)}
+              className={cn('flex min-h-11 items-center gap-2 rounded-xl border-2 px-2.5 py-1 text-start transition-colors', pick === s ? LOOK[s].on : 'border-transparent bg-muted/50 enabled:hover:border-border')}>
+              <b className={cn('tnum text-xl font-semibold', t[s] ? LOOK[s].text : 'text-muted-foreground')}>{t[s]}</b>
+              <span className={cn('text-13 font-medium leading-tight', !t[s] && 'text-muted-foreground')}>{STATUS_LABEL[s]}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {open && (
+        <div className="border-t">
+          {(extra.length > 0 || pick) && (
+            <div className="flex flex-wrap items-center gap-2 border-b px-3.5 py-2.5 md:px-[18px]">
+              {extra.map(([k, l]) => <Chip key={k} on={pick === k} onClick={() => choose(k)}>{l}: {t[k]}</Chip>)}
+              {pick && <Chip onClick={() => setPick('')}>Show all {type}</Chip>}
+            </div>
+          )}
+          <div className="divide-y">{seen.map((r) => <Row key={r.id} r={r} showRep={showRep} statusLabel={showRep && r.status === 'edit_requested' ? 'Returned to rep' : undefined} onOpen={() => onOpen(r)} />)}</div>
+          {list.length > seen.length && <button type="button" onClick={() => setFull(true)} className="min-h-12 w-full border-t text-sm font-semibold text-primary hover:bg-muted/40">Show all {list.length}</button>}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Requests under Clinics, Poly Clinics, Hospitals... `allOpen` = every type starts open, else only the first. */
+export function TypeGroups({ rows, pick, allOpen, limit, showRep, onOpen }: { rows: PortalRequest[]; pick?: MainStatus | ''; allOpen?: boolean; limit: number; showRep?: boolean; onOpen: (r: PortalRequest) => void }) {
+  const groups = useMemo(() => groupByType(rows).filter(([, l]) => !pick || l.some((r) => shownStatus(r.status) === pick)), [rows, pick])
+  return <div className="space-y-3">{groups.map(([t, l], i) => <TypeGroup key={`${t}|${pick ?? ''}`} type={t} rows={l} startOpen={!!allOpen || i === 0} startPick={pick} limit={limit} showRep={showRep} onOpen={onOpen} />)}</div>
+}
+
+/** Status cards + search + kind filter + the requests under their account type. The same page serves the rep (My requests) and the manager (History). */
 export function RequestsPage({ rows, title, hints, filter, onFilter, showRep, onOpen }: {
   rows: PortalRequest[]; title: string; hints: Record<MainStatus, string>; filter: MainStatus | ''; onFilter: (s: MainStatus | '') => void; showRep?: boolean; onOpen: (r: PortalRequest) => void
 }) {
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<PortalKind | ''>('')
-  const kept = useMemo(() => rows.filter((r) => {
-    if ((filter && shownStatus(r.status) !== filter) || (kind && r.kind !== kind)) return false
+  // the search and the kind narrow the totals too; the status only chooses which rows show
+  const found = useMemo(() => rows.filter((r) => {
+    if (kind && r.kind !== kind) return false
     if (!q.trim()) return true
     const v = view(r)
     return `${v.name} ${r.account_name ?? ''} ${r.cur_account ?? ''} ${v.place} ${showRep ? r.rep_name : ''}`.toLowerCase().includes(q.trim().toLowerCase())
-  }), [rows, filter, kind, q, showRep])
-  const groups = useMemo(() => {
-    const m = new Map<string, PortalRequest[]>()
-    for (const r of kept) {
-      const k = r.status === 'draft' ? 'Not sent yet' : monthText(r.month ? `${r.month}T12:00:00Z` : r.created_at)
-      m.set(k, [...(m.get(k) ?? []), r])
-    }
-    return [...m.entries()].sort((a, b) => Number(b[0] === 'Not sent yet') - Number(a[0] === 'Not sent yet'))
-  }, [kept])
+  }), [rows, kind, q, showRep])
+  const kept = filter ? found.filter((r) => shownStatus(r.status) === filter) : found
   return (
     <>
       <StatusCards rows={rows} hints={hints} value={filter} onPick={(s) => onFilter(filter === s ? '' : s)} className="mt-5" />
       <div className="mb-3 mt-7 flex flex-wrap items-center gap-2.5">
-        <h2 className="mr-auto text-xl font-semibold">{filter ? STATUS_LABEL[filter] : title} ({kept.length})</h2>
+        <h2 className="mr-auto text-xl font-semibold">{filter ? `${STATUS_LABEL[filter]} (${kept.length})` : title}{!filter && <span className="tnum ml-2 text-base font-medium text-muted-foreground">{countText(totals(found).sent)}</span>}</h2>
         {filter && <Chip onClick={() => onFilter('')}>Show all statuses</Chip>}
       </div>
       <div className="flex flex-wrap gap-2.5">
@@ -99,12 +147,7 @@ export function RequestsPage({ rows, title, hints, filter, onFilter, showRep, on
           {([['', 'All'], ['add', 'New'], ['deactivate', 'Deactivate'], ['edit', 'Edit data']] as const).map(([k, l]) => <Chip key={k} on={kind === k} onClick={() => setKind(k)}>{l}</Chip>)}
         </div>
       </div>
-      {groups.map(([g, list]) => (
-        <section key={g}>
-          <h3 className="mb-2 mt-[18px] text-sm font-semibold text-muted-foreground">{g}</h3>
-          <RowList>{list.map((r) => <Row key={r.id} r={r} showRep={showRep} statusLabel={showRep && r.status === 'edit_requested' ? 'Returned to rep' : undefined} onOpen={() => onOpen(r)} />)}</RowList>
-        </section>
-      ))}
+      <div className="mt-4"><TypeGroups rows={found} pick={filter} allOpen limit={20} showRep={showRep} onOpen={onOpen} /></div>
       {kept.length === 0 && <div className="mt-4"><Empty title="Nothing here" text={rows.length ? 'No request matches this status and search.' : 'Requests appear here once they are sent.'} /></div>}
     </>
   )

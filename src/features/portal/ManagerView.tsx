@@ -4,7 +4,7 @@ import { cn, initials } from '../../lib/utils'
 import { DetailSheet, RequestsPage, dupText, view } from './Requests'
 import PortalShell from './Shell'
 import { managerDecide, managerDups, managerUndo, type Decision, type DupHint, type PortalMe, type PortalRequest } from './api'
-import { dayText, type MainStatus } from './portalLogic'
+import { dayText, groupByType, type MainStatus } from './portalLogic'
 import { Block, Chip, Empty, ErrorBox, PButton, Sheet, inputCls, notify } from './ui'
 import { useRequests } from './useRequests'
 
@@ -104,27 +104,34 @@ export default function ManagerView({ me }: { me: PortalMe }) {
                         <PButton className="flex-1 sm:flex-none" onClick={() => mark(ids, !full)}>{full ? 'Unselect' : 'Select all'}</PButton>
                         <PButton kind="primary" className="flex-1 sm:flex-none" disabled={busy} onClick={() => void decide(ids, 'approve')}><Check className="h-[18px] w-[18px]" aria-hidden />{list.length === 1 ? 'Approve it' : `Approve all ${list.length}`}</PButton>
                       </div>
-                      <ul className="divide-y overflow-hidden rounded-[18px] border bg-card">
-                        {list.map((r) => {
-                          const v = view(r), d = dups.get(r.id)
-                          return (
-                            <li key={r.id} className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-2.5 p-3.5 lg:flex-nowrap lg:px-[18px]', sel.has(r.id) && 'bg-accent/60')}>
-                              <label className="-m-2 grid h-11 w-10 shrink-0 cursor-pointer place-items-center"><input type="checkbox" className="h-[22px] w-[22px] accent-[hsl(var(--primary))]" aria-label={`Select ${v.name}`} checked={sel.has(r.id)} onChange={(e) => mark([r.id], e.target.checked)} /></label>
-                              <button type="button" onClick={() => setOpenId(r.id)} className="min-w-0 flex-1 text-left">
-                                <span className="block break-words font-semibold" dir="auto" style={{ textAlign: 'left' }}>{v.name}</span>
-                                <span className="block text-13 text-muted-foreground">{v.line}</span>
-                                <span className="block text-13 text-muted-foreground">{[v.place, `Sent ${dayText(r.updated_at)}`].filter(Boolean).join(' · ')}</span>
-                                {d && <span className="mt-0.5 block text-13 font-medium text-warning">{dupText(d)}</span>}
-                              </button>
-                              <div className="flex w-full gap-2 lg:w-auto">
-                                <button type="button" disabled={busy} className={cn(act, 'bg-danger-soft text-danger')} onClick={() => setAsk({ ids: [r.id], action: 'reject' })}><X className="h-[17px] w-[17px]" aria-hidden />Reject</button>
-                                <button type="button" disabled={busy} className={cn(act, 'bg-returned-soft text-returned')} onClick={() => setAsk({ ids: [r.id], action: 'edit' })}><Undo2 className="h-[17px] w-[17px]" aria-hidden />Return</button>
-                                <button type="button" disabled={busy} className={cn(act, 'bg-primary text-primary-foreground')} onClick={() => void decide([r.id], 'approve')}><Check className="h-[18px] w-[18px]" aria-hidden />Approve</button>
-                              </div>
-                            </li>
-                          )
-                        })}
-                      </ul>
+                      <div className="space-y-3">
+                        {groupByType(list).map(([type, rows]) => (
+                          <div key={type}>
+                            <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">{type} ({rows.length})</h3>
+                          <ul className="divide-y overflow-hidden rounded-[18px] border bg-card">
+                            {rows.map((r) => {
+                              const v = view(r), d = dups.get(r.id)
+                              return (
+                                <li key={r.id} className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-2.5 p-3.5 lg:flex-nowrap lg:px-[18px]', sel.has(r.id) && 'bg-accent/60')}>
+                                  <label className="-m-2 grid h-11 w-10 shrink-0 cursor-pointer place-items-center"><input type="checkbox" className="h-[22px] w-[22px] accent-[hsl(var(--primary))]" aria-label={`Select ${v.name}`} checked={sel.has(r.id)} onChange={(e) => mark([r.id], e.target.checked)} /></label>
+                                  <button type="button" onClick={() => setOpenId(r.id)} className="min-w-0 flex-1 text-left">
+                                    <span className="block break-words font-semibold" dir="auto" style={{ textAlign: 'left' }}>{v.name}</span>
+                                    <span className="block text-13 text-muted-foreground">{v.line}</span>
+                                    <span className="block text-13 text-muted-foreground">{[v.place, `Sent ${dayText(r.updated_at)}`].filter(Boolean).join(' · ')}</span>
+                                    {d && <span className="mt-0.5 block text-13 font-medium text-warning">{dupText(d)}</span>}
+                                  </button>
+                                  <div className="flex w-full gap-2 lg:w-auto">
+                                    <button type="button" disabled={busy} className={cn(act, 'bg-danger-soft text-danger')} onClick={() => setAsk({ ids: [r.id], action: 'reject' })}><X className="h-[17px] w-[17px]" aria-hidden />Reject</button>
+                                    <button type="button" disabled={busy} className={cn(act, 'bg-returned-soft text-returned')} onClick={() => setAsk({ ids: [r.id], action: 'edit' })}><Undo2 className="h-[17px] w-[17px]" aria-hidden />Return</button>
+                                    <button type="button" disabled={busy} className={cn(act, 'bg-primary text-primary-foreground')} onClick={() => void decide([r.id], 'approve')}><Check className="h-[18px] w-[18px]" aria-hidden />Approve</button>
+                                  </div>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                          </div>
+                        ))}
+                      </div>
                     </section>
                   )
                 })}

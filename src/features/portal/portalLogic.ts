@@ -124,6 +124,29 @@ export const TYPE_ONE: Record<string, string> = {
   Clinics: 'clinic', 'Poly Clinics': 'poly clinic', Hospitals: 'hospital', 'AM Center': 'AM center', Pharmacy: 'pharmacy', Distributors: 'distributor',
 }
 
+/** The account type a request belongs to: its own for a new account, the doctor's current one for deactivate / edit. */
+export function typeOf(r: { kind: PortalKind; account_type: string | null; cur_account_type: string | null }): string {
+  const t = r.kind === 'add' ? r.account_type : r.cur_account_type
+  if (t === 'Hospital') return 'Hospitals'
+  if (t === 'Clinic') return 'Clinics' // an early request was saved with this name
+  return t || 'Other'
+}
+
+/** Requests under their account type, in the fixed order of ACCOUNT_TYPES; newest first. Types without requests are left out. */
+export function groupByType<T extends { kind: PortalKind; account_type: string | null; cur_account_type: string | null; updated_at: string }>(rows: T[]): [string, T[]][] {
+  const m = new Map<string, T[]>()
+  for (const r of [...rows].sort((a, b) => b.updated_at.localeCompare(a.updated_at))) m.set(typeOf(r), [...(m.get(typeOf(r)) ?? []), r])
+  const at = (t: string) => { const i = ACCOUNT_TYPES.indexOf(t); return i < 0 ? ACCOUNT_TYPES.length : i }
+  return [...m.entries()].sort((a, b) => at(a[0]) - at(b[0]) || a[0].localeCompare(b[0]))
+}
+
+/** Totals of a group. Sent = everything but drafts, so sent = the four statuses + returned. */
+export function totals(rows: { status: PortalStatus }[]) {
+  const n = (s: PortalStatus) => rows.filter((r) => shownStatus(r.status) === s).length
+  const draft = n('draft')
+  return { sent: rows.length - draft, draft, edit_requested: n('edit_requested'), under_manager: n('under_manager'), under_sfe: n('under_sfe'), completed: n('completed'), rejected: n('rejected') }
+}
+
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo', ...o })
 export const dayText = (iso: string) => fmt(iso, { day: 'numeric', month: 'short' })
 export const monthText = (iso: string) => fmt(iso, { month: 'long', year: 'numeric' })
