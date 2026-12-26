@@ -13,11 +13,12 @@ export const notify = {
   bad: (text: string) => toast.error(text, place),
 }
 
-type Kind = 'primary' | 'plain' | 'danger' | 'onBrand' | 'onBrandOutline'
+type Kind = 'primary' | 'plain' | 'danger' | 'reject' | 'onBrand' | 'onBrandOutline'
 const KIND: Record<Kind, string> = {
   primary: 'bg-primary text-primary-foreground hover:bg-primary/90',
   plain: 'border-[1.5px] bg-card hover:bg-muted/60',
   danger: 'bg-danger-soft text-danger hover:bg-danger-soft/70',
+  reject: 'bg-danger text-card hover:bg-danger/90',
   onBrand: 'bg-white text-[hsl(146_82%_17%)] hover:bg-white/90',
   onBrandOutline: 'border-[1.5px] border-white/40 text-white hover:bg-white/10',
 }

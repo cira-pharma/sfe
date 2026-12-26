@@ -45,7 +45,7 @@ export const deleteItem = (id: number) => rpc<void>('portal_delete_item', { p_id
 export const submitItems = (ids: number[]) => rpc<number>('portal_submit_items', { p_ids: ids })
 export const listRequests = (status: string | null = null) => rpc<PortalRequest[]>('portal_requests_list', { p_status: status })
 export const statusHistory = (id: number) => rpc<HistoryRow[]>('portal_status_history', { p_id: id })
-export type Decision = 'approve' | 'reject' | 'edit'
+export type Decision = 'approve' | 'reject'
 /** Returns the ids really decided (items decided meanwhile are skipped). */
 export const managerDecide = (ids: number[], action: Decision, reason = '') => rpc<number[]>('portal_manager_decide_many', { p_ids: ids, p_action: action, p_reason: reason })
 /** Only for 10 minutes and only while nobody touched the request since. */

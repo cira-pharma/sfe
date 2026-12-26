@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, Inbox, List, Undo2, X } from 'lucide-react'
+import { Check, Inbox, List, X } from 'lucide-react'
 import { cn, initials } from '../../lib/utils'
 import { DetailSheet, RequestsPage, dupText, view } from './Requests'
 import PortalShell from './Shell'
@@ -9,21 +9,17 @@ import { Block, Chip, Empty, ErrorBox, PButton, Sheet, inputCls, notify } from '
 import { useRequests } from './useRequests'
 
 const HINTS: Record<MainStatus, string> = { under_manager: 'Waiting for you', under_sfe: 'Approved by you', completed: 'Added to the CRM', rejected: 'With the reason' }
-const QUICK = {
-  reject: ['Already on another rep’s list', 'Outside your territory', 'Not a target speciality'],
-  edit: ['Complete the address', 'Check the doctor name', 'Choose the right brick'],
-}
+const QUICK = ['Already on another rep’s list', 'Outside your territory', 'Not a target speciality']
 const count = (n: number) => (n === 1 ? '1 request' : `${n} requests`)
 
-function ReasonSheet({ action, n, busy, onDone, onClose }: { action: 'reject' | 'edit'; n: number; busy: boolean; onDone: (reason: string) => void; onClose: () => void }) {
+function ReasonSheet({ n, busy, onDone, onClose }: { n: number; busy: boolean; onDone: (reason: string) => void; onClose: () => void }) {
   const [why, setWhy] = useState('')
-  const rej = action === 'reject'
   return (
-    <Sheet title={rej ? `Why do you reject ${n === 1 ? 'it' : `these ${n} requests`}?` : 'What should the rep change?'} onClose={onClose}
-      footer={<><PButton onClick={onClose}>Cancel</PButton><PButton kind={rej ? 'danger' : 'primary'} disabled={busy || !why.trim()} onClick={() => onDone(why.trim())}>{rej ? 'Reject' : 'Return to rep'}</PButton></>}>
-      <p>{rej ? 'A rejected request is closed. The rep sees your reason.' : 'The request goes back to the rep to correct it and send it again.'}</p>
-      <Block label="Quick reasons"><div className="flex flex-wrap gap-2">{QUICK[action].map((q) => <Chip key={q} on={why === q} onClick={() => setWhy(q)}>{q}</Chip>)}</div></Block>
-      <Block label={rej ? 'Reason the rep will see' : 'Your note to the rep'} htmlFor="p-why"><textarea id="p-why" rows={3} dir="auto" className={inputCls} value={why} onChange={(e) => setWhy(e.target.value)} /></Block>
+    <Sheet title={`Why do you reject ${n === 1 ? 'it' : `these ${n} requests`}?`} onClose={onClose}
+      footer={<><PButton onClick={onClose}>Cancel</PButton><PButton kind="reject" disabled={busy || !why.trim()} onClick={() => onDone(why.trim())}>Reject</PButton></>}>
+      <p>A rejected request is closed. The rep sees your reason.</p>
+      <Block label="Quick reasons"><div className="flex flex-wrap gap-2">{QUICK.map((q) => <Chip key={q} on={why === q} onClick={() => setWhy(q)}>{q}</Chip>)}</div></Block>
+      <Block label="Reason the rep will see" htmlFor="p-why"><textarea id="p-why" rows={3} dir="auto" className={inputCls} value={why} onChange={(e) => setWhy(e.target.value)} /></Block>
     </Sheet>
   )
 }
@@ -36,7 +32,7 @@ export default function ManagerView({ me }: { me: PortalMe }) {
   const [who, setWho] = useState<number | null>(null)
   const [sel, setSel] = useState<Set<number>>(new Set())
   const [openId, setOpenId] = useState<number | null>(null)
-  const [ask, setAsk] = useState<{ ids: number[]; action: 'reject' | 'edit' } | null>(null)
+  const [ask, setAsk] = useState<number[] | null>(null) // requests waiting for a reject reason
   const [busy, setBusy] = useState(false)
 
   const all = useMemo(() => rows ?? [], [rows])
@@ -62,7 +58,7 @@ export default function ManagerView({ me }: { me: PortalMe }) {
     try {
       const done = await managerDecide(ids, action, reason)
       setAsk(null); setOpenId(null); setSel(new Set())
-      notify.ok(`${count(done.length)} ${action === 'approve' ? 'approved and sent to SFE' : action === 'reject' ? 'rejected' : 'returned to the rep'}`, { duration: 10000, action: { label: 'Undo', onClick: () => void undo(done) } })
+      notify.ok(`${count(done.length)} ${action === 'approve' ? 'approved and sent to SFE' : 'rejected'}`, { duration: 10000, action: { label: 'Undo', onClick: () => void undo(done) } })
     } catch (x) { notify.bad((x as Error).message) }
     await reload()
     setBusy(false)
@@ -121,8 +117,7 @@ export default function ManagerView({ me }: { me: PortalMe }) {
                                     {d && <span className="mt-0.5 block text-13 font-medium text-warning">{dupText(d)}</span>}
                                   </button>
                                   <div className="flex w-full gap-2 lg:w-auto">
-                                    <button type="button" disabled={busy} className={cn(act, 'bg-danger-soft text-danger')} onClick={() => setAsk({ ids: [r.id], action: 'reject' })}><X className="h-[17px] w-[17px]" aria-hidden />Reject</button>
-                                    <button type="button" disabled={busy} className={cn(act, 'bg-returned-soft text-returned')} onClick={() => setAsk({ ids: [r.id], action: 'edit' })}><Undo2 className="h-[17px] w-[17px]" aria-hidden />Return</button>
+                                    <button type="button" disabled={busy} className={cn(act, 'bg-danger text-card')} onClick={() => setAsk([r.id])}><X className="h-[17px] w-[17px]" aria-hidden />Reject</button>
                                     <button type="button" disabled={busy} className={cn(act, 'bg-primary text-primary-foreground')} onClick={() => void decide([r.id], 'approve')}><Check className="h-[18px] w-[18px]" aria-hidden />Approve</button>
                                   </div>
                                 </li>
@@ -144,16 +139,17 @@ export default function ManagerView({ me }: { me: PortalMe }) {
           <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-[18px] bg-foreground py-2 pl-3.5 pr-2 text-sm text-background shadow-pop md:gap-2">
             <b className="tnum font-semibold">{picked.length} selected</b>
             <PButton kind="primary" className="min-h-11 px-3 text-sm" disabled={busy} onClick={() => void decide(picked, 'approve')}>Approve</PButton>
-            {([['Return', () => setAsk({ ids: picked, action: 'edit' })], ['Reject', () => setAsk({ ids: picked, action: 'reject' })], ['Clear', () => setSel(new Set())]] as [string, () => void][]).map(([l, f]) => <button key={l} type="button" onClick={f} className="min-h-11 px-1.5 font-semibold md:px-2">{l}</button>)}
+            <PButton kind="reject" className="min-h-11 px-3 text-sm" disabled={busy} onClick={() => setAsk(picked)}>Reject</PButton>
+            <button type="button" onClick={() => setSel(new Set())} className="min-h-11 px-1.5 font-semibold md:px-2">Clear</button>
           </div>
         </div>
       )}
       {detail && !ask && (
         <DetailSheet key={detail.id} r={detail} dup={detail.status === 'under_manager' ? dups.get(detail.id) : undefined} onClose={() => setOpenId(null)} footer={detail.status === 'under_manager' && (
-          <><PButton kind="danger" disabled={busy} onClick={() => setAsk({ ids: [detail.id], action: 'reject' })}>Reject</PButton><PButton disabled={busy} onClick={() => setAsk({ ids: [detail.id], action: 'edit' })}>Return for edit</PButton><PButton kind="primary" disabled={busy} onClick={() => void decide([detail.id], 'approve')}>Approve</PButton></>
+          <><PButton kind="reject" disabled={busy} onClick={() => setAsk([detail.id])}>Reject</PButton><PButton kind="primary" disabled={busy} onClick={() => void decide([detail.id], 'approve')}>Approve</PButton></>
         )} />
       )}
-      {ask && <ReasonSheet action={ask.action} n={ask.ids.length} busy={busy} onClose={() => setAsk(null)} onDone={(why) => void decide(ask.ids, ask.action, why)} />}
+      {ask && <ReasonSheet n={ask.length} busy={busy} onClose={() => setAsk(null)} onDone={(why) => void decide(ask, 'reject', why)} />}
     </PortalShell>
   )
 }
