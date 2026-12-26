@@ -1,5 +1,5 @@
 import { patchSheetXml } from '../daily/dailyExport'
-import { dowName, type PlanDoctor, type PlanRow, type PlanSummary } from './engine'
+import { dowName, goalsMet, type PlanDoctor, type PlanRow, type PlanSummary } from './engine'
 
 const GREEN = '1B5E42'
 const STRIP = 'C5E0B3'
@@ -34,7 +34,7 @@ export async function downloadPlanWorkbook(book: PlanBook, logoUrl: string): Pro
   put(0, 2, `Monthly Visit Plan - ${book.rep}`, { fill: fill(GREEN), font: font(18, { bold: true, rgb: 'FFFFFF' }), alignment: { vertical: 'center' } })
   put(1, 2, `${book.month.slice(0, 7)}  |  PM  |  target ${s.target} a day (max ${s.dayCap})  |  ${book.status.toUpperCase()}`, { fill: fill(GREEN), font: font(11, { rgb: 'FFFFFF' }), alignment: { vertical: 'center' } })
   for (let c = 0; c <= last; c++) put(3, c, '', { fill: fill(STRIP) })
-  put(3, 0, `Coverage by ${s.midDay ?? '-'}: ${pct(k.covMid)}   |   Coverage end: ${pct(k.covEnd)}   |   PCF ${pct(k.pcf)}   |   Ach CR ${pct(k.achCr)}   |   Expected KPI ${pct(k.kpi)}   |   ${k.planned} visits planned`, { fill: fill(STRIP), font: font(11, { bold: true }) })
+  put(3, 0, `Expected KPI ${pct(k.kpi)}   |   Call Rate ${pct(k.achCr)}   |   Coverage ${pct(k.covEnd)}   |   PCF ${pct(k.pcf)}   |   ${k.done > 0 ? `${k.done} visits done + ` : ''}${k.planned} visits planned`, { fill: fill(STRIP), font: font(11, { bold: true }) })
   HEADERS.forEach((h, c) => put(5, c, h, { fill: fill(GREEN), font: font(11, { bold: true, rgb: 'FFFFFF' }), alignment: { horizontal: 'center', vertical: 'center' } }))
 
   const dayInfo = new Map(s.days.map((d) => [d.day, d]))
@@ -69,8 +69,8 @@ export async function downloadPlanWorkbook(book: PlanBook, logoUrl: string): Pro
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws as never, 'Plan')
   const rows: (string | number)[][] = [
-    ['Targets', s.targetsMet ? 'MET: Coverage by mid-month, Coverage end and PCF all 90%+' : 'NOT all met (see below)'],
-    [`Coverage by ${s.midDay ?? '-'} (first ${s.wave1Days} open days)`, pct(k.covMid)], ['Coverage end of month', pct(k.covEnd)], ['PCF', pct(k.pcf)],
+    ['Targets', goalsMet(k) ? 'MET: Coverage and PCF 90%+' : 'NOT all met (see below)'],
+    ['Coverage', pct(k.covEnd)], ['PCF', pct(k.pcf)],
     ['Ach Call Rate (not capped)', `${pct(k.achCr)} = ${k.planned + k.done} / (${s.target} x ${s.openDays} days)`], ['Expected Total KPI (PCF 50% + Coverage 35% + Ach CR 15%)', pct(k.kpi)],
     ['', ''], ['List doctors / visits (freq)', `${k.listDoctors} / ${k.freqSum}`], ['Visits done before this plan', k.done], ['Visits planned', k.planned],
     ['Open PM days', s.openDays], ['Closed days', s.closedDays.map((d) => `${d.day} (${d.reason})`).join(', ') || '-'],

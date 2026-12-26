@@ -83,7 +83,19 @@ export default function PlannerTab() {
       await saveRepPlan(month, list.map((i) => ({ ...i, new_weekday: isNewWeekday(ctx, i) })), systemKpi(ctx, list), summaryOf(ctx, list), rowsOf(ctx, list))
       setDirty(false)
       return true
-    } catch (e) { toast.error(`The plan was not saved. ${errText(e)}`); return false } finally { setBusy(false) }
+    } catch (e) {
+      // visits were uploaded while the plan was open: lock them, keep his other changes, and let him save again
+      if (errText(e).startsWith('New visits are on the system')) {
+        const d = await openPlanner(month).catch(() => null)
+        if (d) {
+          setData(d); setPast([]); setItems(syncItems(editContext(d.inputs), list))
+          toast.error('The plan was not saved yet. New visits came in and are now locked. Check the days left, then save again.')
+          return false
+        }
+      }
+      toast.error(`The plan was not saved. ${errText(e)}`)
+      return false
+    } finally { setBusy(false) }
   }
   const toggleDay = async (day: string, off: boolean) => {
     setBusy(true)
@@ -119,7 +131,7 @@ export default function PlannerTab() {
 
   // the last day whose real visits are on the system
   const lastDone = ctx.from ? new Date(Date.parse(`${ctx.from}T00:00:00Z`) - 86400000).toISOString().slice(0, 10) : null
-  const daysOff = <DaysOff month={month} open={ctx.left} mine={data.daysOff} busy={busy} locked={locked} onToggle={(d, off) => void toggleDay(d, off)} />
+  const daysOff = <DaysOff month={month} open={ctx.left} mine={data.daysOff.filter((d) => !ctx.from || d >= ctx.from)} busy={busy} locked={locked} onToggle={(d, off) => void toggleDay(d, off)} />
   if (!items) {
     return (
       <>

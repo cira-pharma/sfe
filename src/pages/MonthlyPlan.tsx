@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, PageHeader } from '../components/app/states'
 import { Button } from '../components/ui/button'
 import { Card, Input, Skeleton } from '../components/ui/misc'
 import { downloadPlanWorkbook } from '../features/planner/planExport'
-import { dowName, generatePlan, RULES, type PlanDoctor, type PlannerInput, type PlanRow, type PlanSummary, type Validation } from '../features/planner/engine'
+import { dowName, generatePlan, goalsMet, RULES, type PlanDoctor, type PlannerInput, type PlanRow, type PlanSummary, type Validation } from '../features/planner/engine'
 import RepPlansCard from '../features/planner/RepPlansCard'
 import { useAsync } from '../features/dashboard/useAsync'
 import {
@@ -22,6 +22,9 @@ const SHIFT_LABEL = { AM: 'AM', PM: 'PM', FULL: 'Full day' } as const
 const isoDow = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay() || 7
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Failed')
+
+const APPROVE_RULE = 'Approve needs Coverage and PCF at 90% or more.'
+const thisMonth = () => `${new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date())}-01`
 
 function nextMonth(): string {
   const d = new Date()
@@ -105,12 +108,11 @@ function Kpi({ label, value, goal, hint }: { label: string; value: number; goal:
 function KpiCards({ s }: { s: PlanSummary }) {
   const k = s.kpi
   return (
-    <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-      <Kpi label={`Coverage by ${s.midDay ?? '–'}`} value={k.covMid} goal={RULES.goal} hint={`first ${s.wave1Days} of ${s.openDays} open days · goal 90%`} />
-      <Kpi label="Coverage end of month" value={k.covEnd} goal={RULES.goal} hint={`${Math.round(k.covEnd * k.listDoctors)} of ${k.listDoctors} doctors · goal 90%`} />
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <Kpi label="Expected KPI" value={k.kpi} goal={0.9} hint="PCF 50% + Coverage 35% + Call Rate 15%" />
+      <Kpi label="Call Rate" value={k.achCr} goal={1} hint={`${k.planned + k.done} / (${s.target} × ${s.openDays}) · not capped`} />
+      <Kpi label="Coverage" value={k.covEnd} goal={RULES.goal} hint={`${Math.round(k.covEnd * k.listDoctors)} of ${k.listDoctors} doctors · goal 90%`} />
       <Kpi label="PCF" value={k.pcf} goal={RULES.goal} hint={`${k.freqSum} visits in the list · goal 90%`} />
-      <Kpi label="Ach Call Rate" value={k.achCr} goal={1} hint={`${k.planned + k.done} / (${s.target} × ${s.openDays}) · not capped`} />
-      <Kpi label="Expected Total KPI" value={k.kpi} goal={0.9} hint="PCF 50% + Coverage 35% + Ach CR 15% · never below 85%" />
     </div>
   )
 }
@@ -258,6 +260,8 @@ function MonthlyPlanBody() {
 
   const locked = saved?.status === 'approved'
   const doctors = useMemo(() => new Map<number, PlanDoctor>([...savedDoctors, ...(inputs?.doctors ?? [])].map((d) => [d.doctor_id, d])), [savedDoctors, inputs])
+  // the days left of a month in progress may not be enough for 90%, so the SFE Team decides
+  const canApprove = work !== null && (goalsMet(work.summary.kpi) || month === thisMonth())
   const noList = inputs !== null && inputs.doctors.length === 0
 
   const generate = async () => {
@@ -293,8 +297,9 @@ function MonthlyPlanBody() {
   }
   const approve = async () => {
     if (!work || repId === null) return
-    if (!work.summary.targetsMet) { toast.error('Approve needs Coverage by mid-month, Coverage end and PCF all at 90% or more.'); return }
-    if (!window.confirm('Approve this plan? An approved plan is locked.')) return
+    if (!canApprove) { toast.error(APPROVE_RULE); return }
+    const k = work.summary.kpi
+    if (!window.confirm(`${goalsMet(k) ? '' : `Coverage ${pct(k.covEnd)} and PCF ${pct(k.pcf)}: under the 90% goal. `}Approve this plan? An approved plan is locked.`)) return
     setBusy(true)
     try {
       const id = work.dirty || !saved ? await persist() : saved.id
@@ -355,7 +360,7 @@ function MonthlyPlanBody() {
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" disabled={locked || busy || generating} onClick={() => void generate()}><Sparkles className={cn('h-4 w-4', generating && 'animate-pulse')} aria-hidden /> {generating ? 'Generating…' : 'Generate plan'}</Button>
             <Button disabled={!work || !work.dirty || locked || busy || generating || failed} onClick={() => void saveDraft()}><Save className="h-4 w-4" aria-hidden /> Save draft</Button>
-            <Button disabled={!work || locked || busy || generating || failed || !work.summary.targetsMet} title={work && !work.summary.targetsMet ? 'Coverage by mid-month, Coverage end and PCF must all be 90%+' : undefined} onClick={() => void approve()}><CheckCircle2 className="h-4 w-4" aria-hidden /> Approve</Button>
+            <Button disabled={!work || locked || busy || generating || failed || !canApprove} title={work && !canApprove ? APPROVE_RULE : undefined} onClick={() => void approve()}><CheckCircle2 className="h-4 w-4" aria-hidden /> Approve</Button>
             <Button disabled={!work || generating} onClick={exportXlsx}><FileSpreadsheet className="h-4 w-4" aria-hidden /> Download Excel</Button>
             <label className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
               Re-plan from

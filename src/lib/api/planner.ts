@@ -60,13 +60,25 @@ export async function fetchSavedPlan(rep: number, month: string): Promise<SavedP
   const id = Number(h.id)
   const days = await fetchAll<Raw>('monthly_plan_days', 'day,seq,doctor_id,planned_time,fixed,visit_no,note', ['day', 'seq'], (q) => q.eq('plan_id', id))
   const sum = h.summary as Raw | null
-  return {
-    id, status: h.status === 'approved' ? 'approved' : 'draft', summary: sum && sum.version === 2 ? (sum as unknown as PlanSummary) : null, generated_at: String(h.generated_at ?? ''),
-    rows: days.map((d) => ({
-      day: String(d.day).slice(0, 10), seq: Number(d.seq), doctor_id: Number(d.doctor_id), planned_time: d.planned_time ? String(d.planned_time).slice(0, 5) : null,
-      fixed: d.fixed === true, visit_no: Number(d.visit_no ?? 1), note: str(d.note),
-    })),
-  }
+  const summary = sum && sum.version === 2 ? (sum as unknown as PlanSummary) : null
+  const rows = days.map((d): PlanRow => ({
+    day: String(d.day).slice(0, 10), seq: Number(d.seq), doctor_id: Number(d.doctor_id), planned_time: d.planned_time ? String(d.planned_time).slice(0, 5) : null,
+    fixed: d.fixed === true, visit_no: Number(d.visit_no ?? 1), note: str(d.note),
+  }))
+  return { id, status: h.status === 'approved' ? 'approved' : 'draft', summary, generated_at: String(h.generated_at ?? ''), rows: withDone(summary, rows) }
+}
+
+/** A rep's plan for a month in progress: the days before `fromDay` show the visits he really made. */
+function withDone(summary: PlanSummary | null, rows: PlanRow[]): PlanRow[] {
+  const from = summary?.fromDay
+  if (!from) return rows
+  const perDay = new Map<string, number>()
+  const perDoctor = new Map<number, number>()
+  const next = <K,>(m: Map<K, number>, k: K) => { const n = (m.get(k) ?? 0) + 1; m.set(k, n); return n }
+  const done = (summary.done ?? []).map(([doctor_id, day]): PlanRow => ({
+    day, seq: next(perDay, day), doctor_id, planned_time: null, fixed: true, visit_no: next(perDoctor, doctor_id), note: 'Done',
+  }))
+  return [...done, ...rows.filter((r) => r.day >= from)]
 }
 
 /** Name, account, brick and frequency of a saved plan's doctors, from the rep's latest list of the month or before (no visit history is read). */

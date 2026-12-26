@@ -59,6 +59,8 @@ export interface PlanSummary {
   neededPerDay: number
   kpi: PlanKpi
   targetsMet: boolean
+  fromDay?: string | null    // a month in progress: first planned day
+  done?: [number, string][]  // and the visits already made before it
   days: PlanDaySummary[]
   unplaced: Unplaced[]
   noHistory: number
@@ -448,13 +450,12 @@ export function generatePlan(inp: PlannerInput): PlanResult {
 
   const kpi = planKpi(inp, rows, midDay, target, allOpen.length)
   const goal = RULES.goal
-  const targetsMet = kpi.covMid >= goal && kpi.covEnd >= goal && kpi.pcf >= goal
   const listFreq = inp.doctors.reduce((a, d) => a + d.freq, 0)
   const neededPerDay = allOpen.length > 0 ? (goal * listFreq) / allOpen.length : 0
   if (neededPerDay > rep.dayCap) warnings.push(`PCF 90% needs ${neededPerDay.toFixed(1)} visits a day, above the day limit of ${rep.dayCap}.`)
   const summary: PlanSummary = {
     version: 2, target, openDays: allOpen.length, closedDays: inp.days.filter((d) => d.closed).map((d) => ({ day: d.day, reason: d.reason ?? 'closed' })),
-    wave1Days, midDay, dayCap: rep.dayCap, totalCap: totalCap + inp.done.length, neededPerDay, kpi, targetsMet, days: daySummaries, unplaced,
+    wave1Days, midDay, dayCap: rep.dayCap, totalCap: totalCap + inp.done.length, neededPerDay, kpi, targetsMet: goalsMet(kpi), days: daySummaries, unplaced,
     noHistory: [...profiles.values()].filter((p) => p.source === 'none').length, otherHistory: [...profiles.values()].filter((p) => p.source === 'other').length, warnings,
   }
   return { rows, summary, validation: validatePlan(inp, rows, rep, profiles, summary) }
@@ -462,6 +463,9 @@ export function generatePlan(inp: PlannerInput): PlanResult {
 
 const DOW_NAMES = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 export const dowName = (w: number) => DOW_NAMES[w] ?? String(w)
+
+/** The goals of a plan: Coverage and PCF at 90% or more. */
+export const goalsMet = (k: PlanKpi) => k.covEnd >= RULES.goal && k.pcf >= RULES.goal
 
 /** Expected KPIs of the plan, with the official formula (Ach CR not capped). */
 export function planKpi(inp: PlannerInput, rows: PlanRow[], midDay: string | null, target: number, openDays: number): PlanKpi {

@@ -3,7 +3,7 @@
  * Pure, no I/O. The rules and the KPI formula are the engine's own (engine.ts).
  */
 import {
-  RULES, comboKey, doctorProfiles, dowName, hhmm, planKpi, repProfile,
+  RULES, comboKey, doctorProfiles, dowName, goalsMet, hhmm, planKpi, repProfile,
   type DoctorProfile, type PlanKpi, type PlannerInput, type PlanResult, type PlanRow, type PlanSummary, type RepProfile, type Unsure,
 } from './engine.ts'
 
@@ -213,7 +213,7 @@ export function summaryOf(ctx: EditContext, items: EditItem[]): PlanSummary {
     version: 2, target: ctx.target, openDays: ctx.open.length, closedDays: [...ctx.closed].map(([day, reason]) => ({ day, reason })),
     wave1Days: Math.ceil(ctx.open.length / 2), midDay: ctx.midDay, dayCap: ctx.rep.dayCap, totalCap: ctx.totalCap,
     neededPerDay: ctx.open.length ? (RULES.goal * kpi.freqSum) / ctx.open.length : 0, kpi,
-    targetsMet: kpi.covMid >= RULES.goal && kpi.covEnd >= RULES.goal && kpi.pcf >= RULES.goal,
+    targetsMet: goalsMet(kpi),
     days: ctx.open.map((day) => {
       const v = dayView(ctx, items, day)
       return { day, isodow: isoDow(day), wave: ctx.midDay !== null && day <= ctx.midDay ? 1 : 2, start: v.start, last: v.last, bricks: v.bricks, count: v.items.length }
