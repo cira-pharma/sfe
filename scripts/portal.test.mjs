@@ -66,12 +66,12 @@ assert.equal(composeAccountName('AM Center', 'مركز', '', 'name', ''), '')
 }
 
 {
-  // requests under their account type, with totals that add up
+  // requests under their account type, deactivations apart, with totals that add up
   const q = (kind, type, status, updated_at) => ({ kind, account_type: kind === 'add' ? type : null, cur_account_type: kind === 'add' ? null : type, status, updated_at })
   const rows = [q('add', 'Pharmacy', 'draft', '1'), q('add', 'Clinic', 'completed', '1'), q('deactivate', 'Clinics', 'in_progress', '2'), q('edit', 'Hospital', 'edit_requested', '1'), q('add', 'Hospitals', 'rejected', '3'), q('edit', null, 'under_manager', '1')]
   const g = groupByType(rows)
-  assert.deepEqual(g.map(([t, l]) => [t, l.length]), [['Clinics', 2], ['Hospitals', 2], ['Pharmacy', 1], ['Other', 1]])
-  assert.equal(g[0][1][0].status, 'in_progress')
+  assert.deepEqual(g.map(([t, l]) => [t, l.length]), [['Clinics', 1], ['Hospitals', 2], ['Pharmacy', 1], ['Other', 1], ['Deactivation', 1]])
+  assert.equal(g[1][1][0].status, 'rejected') // newest first
   const t = totals(rows)
   assert.deepEqual(t, { sent: 5, draft: 1, edit_requested: 1, under_manager: 1, under_sfe: 1, completed: 1, rejected: 1 })
   assert.equal(t.sent, t.under_manager + t.under_sfe + t.completed + t.rejected + t.edit_requested)

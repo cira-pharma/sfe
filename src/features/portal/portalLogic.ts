@@ -132,11 +132,17 @@ export function typeOf(r: { kind: PortalKind; account_type: string | null; cur_a
   return t || 'Other'
 }
 
-/** Requests under their account type, in the fixed order of ACCOUNT_TYPES; newest first. Types without requests are left out. */
+/** Every deactivation sits in one group of its own, whatever the account type. */
+export const DEACTIVATION = 'Deactivation'
+
+/** Requests under their account type, in the fixed order of ACCOUNT_TYPES, then Deactivation; newest first. Groups without requests are left out. */
 export function groupByType<T extends { kind: PortalKind; account_type: string | null; cur_account_type: string | null; updated_at: string }>(rows: T[]): [string, T[]][] {
   const m = new Map<string, T[]>()
-  for (const r of [...rows].sort((a, b) => b.updated_at.localeCompare(a.updated_at))) m.set(typeOf(r), [...(m.get(typeOf(r)) ?? []), r])
-  const at = (t: string) => { const i = ACCOUNT_TYPES.indexOf(t); return i < 0 ? ACCOUNT_TYPES.length : i }
+  for (const r of [...rows].sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
+    const g = r.kind === 'deactivate' ? DEACTIVATION : typeOf(r)
+    m.set(g, [...(m.get(g) ?? []), r])
+  }
+  const at = (t: string) => { const i = ACCOUNT_TYPES.indexOf(t); return i >= 0 ? i : ACCOUNT_TYPES.length + (t === DEACTIVATION ? 1 : 0) }
   return [...m.entries()].sort((a, b) => at(a[0]) - at(b[0]) || a[0].localeCompare(b[0]))
 }
 

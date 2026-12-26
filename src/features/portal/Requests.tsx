@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, Building2, Check, ChevronDown, ChevronRight, Hospital, Pencil, Pill, Stethoscope, Sunrise, Truck, UserMinus, X, type LucideIcon } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { statusHistory, type DupHint, type HistoryRow, type PortalRequest } from './api'
-import { KIND_LABEL, MAIN_STATUSES, STATUS_LABEL, TYPE_ONE, buildSteps, dayText, groupByType, rejectedBySfe, shownStatus, totals, type MainStatus, type PortalKind, type PortalStatus, type StepState } from './portalLogic'
+import { DEACTIVATION, KIND_LABEL, MAIN_STATUSES, STATUS_LABEL, TYPE_ONE, buildSteps, dayText, groupByType, rejectedBySfe, shownStatus, totals, typeOf, type MainStatus, type PortalStatus, type StepState } from './portalLogic'
 import { rowCells } from './RequestList'
 import { Chip, Empty, LOOK, Sheet, inputCls } from './ui'
 
@@ -18,7 +18,7 @@ export function view(r: PortalRequest) {
   const doctor = dash(c.doctor), account = clinic ? null : dash(c.account)
   const name = [doctor, account !== doctor ? account : null].filter(Boolean).join('، ') || '—'
   const what = r.kind === 'add' ? `New ${TYPE_ONE[r.account_type ?? ''] ?? 'account'}` : KIND_LABEL[r.kind]
-  const extra = r.kind === 'deactivate' ? r.reason : r.kind === 'edit' ? Object.keys(r.changes ?? {}).map((k) => LABEL_OF[k] ?? k).join(', ')
+  const extra = r.kind === 'deactivate' ? [typeOf(r), r.reason].filter(Boolean).join(' · ') : r.kind === 'edit' ? Object.keys(r.changes ?? {}).map((k) => LABEL_OF[k] ?? k).join(', ')
     : r.account_type === 'Pharmacy' ? null : r.speciality
   return {
     name, line: [what, extra, r.kind === 'add' && r.class ? `Class ${r.class}` : null].filter(Boolean).join(' · '),
@@ -74,7 +74,7 @@ function TypeGroup({ type, rows, startOpen, startPick = '', limit, showRep, onOp
   const [open, setOpen] = useState(startOpen)
   const [pick, setPick] = useState<Pick>(startPick)
   const [full, setFull] = useState(false)
-  const Icon = TYPE_ICON[type] ?? Stethoscope
+  const Icon = type === DEACTIVATION ? UserMinus : TYPE_ICON[type] ?? Stethoscope
   const t = totals(rows)
   const list = pick ? rows.filter((r) => shownStatus(r.status) === pick) : rows
   const seen = full ? list : list.slice(0, limit)
@@ -120,19 +120,17 @@ export function TypeGroups({ rows, pick, allOpen, limit, showRep, onOpen }: { ro
   return <div className="space-y-3">{groups.map(([t, l], i) => <TypeGroup key={`${t}|${pick ?? ''}`} type={t} rows={l} startOpen={!!allOpen || i === 0} startPick={pick} limit={limit} showRep={showRep} onOpen={onOpen} />)}</div>
 }
 
-/** Status cards + search + kind filter + the requests under their account type. The same page serves the rep (My requests) and the manager (History). */
+/** Status cards + search + the requests under their account type. The same page serves the rep (My requests) and the manager (History). */
 export function RequestsPage({ rows, title, hints, filter, onFilter, showRep, onOpen }: {
   rows: PortalRequest[]; title: string; hints: Record<MainStatus, string>; filter: MainStatus | ''; onFilter: (s: MainStatus | '') => void; showRep?: boolean; onOpen: (r: PortalRequest) => void
 }) {
   const [q, setQ] = useState('')
-  const [kind, setKind] = useState<PortalKind | ''>('')
-  // the search and the kind narrow the totals too; the status only chooses which rows show
+  // the search narrows the totals too; the status only chooses which rows show
   const found = useMemo(() => rows.filter((r) => {
-    if (kind && r.kind !== kind) return false
     if (!q.trim()) return true
     const v = view(r)
     return `${v.name} ${r.account_name ?? ''} ${r.cur_account ?? ''} ${v.place} ${showRep ? r.rep_name : ''}`.toLowerCase().includes(q.trim().toLowerCase())
-  }), [rows, kind, q, showRep])
+  }), [rows, q, showRep])
   const kept = filter ? found.filter((r) => shownStatus(r.status) === filter) : found
   return (
     <>
@@ -141,12 +139,7 @@ export function RequestsPage({ rows, title, hints, filter, onFilter, showRep, on
         <h2 className="mr-auto text-xl font-semibold">{filter ? `${STATUS_LABEL[filter]} (${kept.length})` : title}{!filter && <span className="tnum ml-2 text-base font-medium text-muted-foreground">{countText(totals(found).sent)}</span>}</h2>
         {filter && <Chip onClick={() => onFilter('')}>Show all statuses</Chip>}
       </div>
-      <div className="flex flex-wrap gap-2.5">
-        <input className={cn(inputCls, 'w-auto min-w-0 flex-[1_1_220px]')} aria-label="Search requests" placeholder={`Search doctor, account${showRep ? ', rep' : ''} or brick`} value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="flex flex-wrap gap-2">
-          {([['', 'All'], ['add', 'New'], ['deactivate', 'Deactivate'], ['edit', 'Edit data']] as const).map(([k, l]) => <Chip key={k} on={kind === k} onClick={() => setKind(k)}>{l}</Chip>)}
-        </div>
-      </div>
+      <input className={inputCls} aria-label="Search requests" placeholder={`Search doctor, account${showRep ? ', rep' : ''} or brick`} value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="mt-4"><TypeGroups rows={found} pick={filter} allOpen limit={20} showRep={showRep} onOpen={onOpen} /></div>
       {kept.length === 0 && <div className="mt-4"><Empty title="Nothing here" text={rows.length ? 'No request matches this status and search.' : 'Requests appear here once they are sent.'} /></div>}
     </>
