@@ -1,19 +1,19 @@
 import '@fontsource-variable/alexandria'
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Bell, Download, Loader2, LogOut, UserCog } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Bell, Download, KeyRound, Loader2, LogOut, UserCog } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { downloadXlsxTables } from '../lib/xlsxExport'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/misc'
 import { cn } from '../lib/utils'
-import { codeSignIn, exportRows, notificationsList, notificationsRead, portalMe, sfeDecide, type ExportRow, type Notification, type PortalMe, type PortalRequest } from '../features/portal/api'
+import { exportRows, notificationsList, notificationsRead, portalMe, sfeDecide, type ExportRow, type Notification, type PortalMe, type PortalRequest } from '../features/portal/api'
 import { KIND_LABEL, STATUS_LABEL } from '../features/portal/portalLogic'
 import { Accordion, RequestTable, StatusCounts, rowCells } from '../features/portal/RequestList'
 import ManagerView from '../features/portal/ManagerView'
 import RepView from '../features/portal/RepView'
-import { Logo } from '../features/portal/Shell'
+import PortalLogin from '../features/portal/Login'
+import { PinSheet } from '../features/portal/Shell'
 import { useRequests } from '../features/portal/useRequests'
-import { Block, ErrorBox, PButton, inputCls } from '../features/portal/ui'
 import { useAuth } from '../context/AuthContext'
 
 const fail = (x: unknown) => window.alert((x as Error).message)
@@ -50,7 +50,8 @@ function NotificationBell() {
 }
 
 /** SFE Team header (the rep and the manager use features/portal/Shell). */
-function AdminShell({ children }: { children: React.ReactNode }) {
+function AdminShell({ hub, children }: { hub: boolean; children: React.ReactNode }) {
+  const [pin, setPin] = useState(false)
   return (
     <div className="min-h-screen bg-muted/30">
       <header className="sticky top-0 z-20 border-b bg-card">
@@ -61,41 +62,14 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex gap-1">
             <NotificationBell />
-            <Button size="sm" onClick={() => { window.location.hash = '#/' }}><UserCog className="h-4 w-4" aria-hidden /> Hub</Button>
+            {hub ? <Button size="sm" onClick={() => { window.location.hash = '#/' }}><UserCog className="h-4 w-4" aria-hidden /> Hub</Button>
+              : <Button size="sm" onClick={() => setPin(true)} aria-label="Change PIN"><KeyRound className="h-4 w-4" aria-hidden /></Button>}
             <Button size="sm" onClick={() => void supabase.auth.signOut()} aria-label="Log out"><LogOut className="h-4 w-4" aria-hidden /></Button>
           </div>
         </div>
       </header>
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-5">{children}</main>
-    </div>
-  )
-}
-
-function PortalLogin() {
-  const [code, setCode] = useState('')
-  const [pin, setPin] = useState('')
-  const [err, setErr] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    setErr(await codeSignIn(code, pin))
-    setBusy(false)
-  }
-  return (
-    <div className="brand-cira flex min-h-screen items-center justify-center bg-brand p-4 text-[15px] text-foreground">
-      <div className="w-full max-w-sm rounded-[22px] bg-card p-6 shadow-pop">
-        <Logo className="h-16 w-16 border" />
-        <h1 className="mt-4 text-2xl font-semibold tracking-tight">Rep Portal</h1>
-        <p className="mt-1 text-muted-foreground">Sign in with your employee code and PIN.</p>
-        <form onSubmit={submit}>
-          <Block label="Employee code" htmlFor="p-code"><input id="p-code" required autoComplete="username" autoCapitalize="characters" className={inputCls} value={code} onChange={(e) => setCode(e.target.value)} /></Block>
-          <Block label="PIN" htmlFor="p-pin"><input id="p-pin" required type="password" inputMode="numeric" autoComplete="current-password" className={inputCls} value={pin} onChange={(e) => setPin(e.target.value)} /></Block>
-          <ErrorBox text={err} />
-          <PButton type="submit" kind="primary" className="mt-6 w-full" disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Sign in</PButton>
-        </form>
-        <a href="#/login" className="mt-3 block py-2 text-center text-13 text-muted-foreground underline">SFE Team sign-in (email)</a>
-      </div>
+      {pin && <div className="brand-cira"><PinSheet onClose={() => setPin(false)} /></div>}
     </div>
   )
 }
@@ -268,5 +242,5 @@ export default function Portal() {
   }
   if (me.role === 'rep') return <RepView me={me} />
   if (me.role === 'dm') return <ManagerView me={me} />
-  return <AdminShell><SfeView /></AdminShell>
+  return <AdminShell hub={!!me.hub}><SfeView /></AdminShell>
 }

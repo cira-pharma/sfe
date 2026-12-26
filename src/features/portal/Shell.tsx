@@ -11,7 +11,7 @@ export interface NavItem { key: string; label: string; short?: string; icon: Luc
 
 export const Logo = ({ className }: { className?: string }) => <span className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white p-0.5', className)}><img src={LOGO} alt="Cira Pharma" className="h-full w-full object-contain" /></span>
 
-function PinSheet({ onClose }: { onClose: () => void }) {
+export function PinSheet({ onClose }: { onClose: () => void }) {
   const [cur, setCur] = useState('')
   const [a, setA] = useState('')
   const [b, setB] = useState('')

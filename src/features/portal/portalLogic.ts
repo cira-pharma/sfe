@@ -3,8 +3,13 @@
 export const EMAIL_DOMAIN = 'portal.cira.app'
 export const PIN_PREFIX = 'cira-'
 
-/** Username (employee code) -> the e-mail the account was created with. */
-export function loginEmail(role: 'rep' | 'dm', code: string): string {
+/** The portal's own admin login (SFE Team work on requests, no Hub): username "Admin". */
+export const ADMIN_USER = 'admin'
+export const isAdminUser = (code: string) => code.trim().toLowerCase() === ADMIN_USER
+
+/** Username (employee code, or Admin) -> the e-mail the account was created with. */
+export function loginEmail(role: 'rep' | 'dm' | 'admin', code: string): string {
+  if (role === 'admin') return `${ADMIN_USER}@${EMAIL_DOMAIN}`
   const clean = code.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
   return `${role === 'rep' ? 'rep-' : 'dm-'}${clean}@${EMAIL_DOMAIN}`
 }

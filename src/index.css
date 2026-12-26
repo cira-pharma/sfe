@@ -131,3 +131,39 @@
   --primary: 144 50% 52%; --primary-foreground: 150 40% 7%; --ring: 144 50% 55%; --accent: 146 38% 17%; --accent-foreground: 142 50% 82%; --sec-default: 144 50% 52%;
   --brand: 148 55% 12%; --brand-2: 147 42% 19%; --brand-red: 356 78% 48%; --group: 148 20% 18%; --returned: 270 70% 80%; --returned-soft: 268 28% 20%;
 }
+
+/* Rep Portal sign-in: the capsule opens, its grains rise, one request moves through its three steps (12s loop). */
+.pl-scene :is(.pl-ring, .pl-float, .pl-grain) { transform-box: view-box; transform-origin: 300px 235px; }
+.pl-ring { opacity: .28; animation: pl-ring 6s ease-in-out infinite; }
+.pl-float { animation: pl-float 7s ease-in-out infinite; }
+.pl-left { transform: translateX(-34px); animation: pl-open-left 1.1s .35s cubic-bezier(.3,1.35,.5,1) backwards; transition: transform .45s ease; }
+.pl-right { transform: translateX(34px); animation: pl-open-right 1.1s .35s cubic-bezier(.3,1.35,.5,1) backwards; transition: transform .45s ease; }
+.is-busy :is(.pl-left, .pl-right) { transform: none; }
+.pl-grain { opacity: 0; animation: pl-grain 6s linear infinite; }
+.pl-card { animation: fade-up .7s .9s cubic-bezier(.2,.7,.2,1) both; }
+.pl-pill { opacity: 0; animation: 12s infinite; }
+.pl-pill-0 { animation-name: pl-pill-0; } .pl-pill-1 { animation-name: pl-pill-1; } .pl-pill-2 { animation-name: pl-pill-2; }
+.pl-bar { transform: scaleX(0); transform-origin: left; animation: 12s ease-in-out infinite; }
+.pl-bar-0 { animation-name: pl-bar-0; } .pl-bar-1 { animation-name: pl-bar-1; } .pl-bar-2 { animation-name: pl-bar-2; }
+.pl-done { opacity: 0; animation: pl-done 12s infinite; }
+.pl-shake { animation: pl-shake .4s ease-in-out; }
+/* the browser's autofill blue does not belong to this page */
+.pl-input:is(:autofill, :-webkit-autofill) { -webkit-text-fill-color: hsl(var(--foreground)); box-shadow: 0 0 0 60px hsl(var(--card)) inset; }
+@keyframes pl-ring { 50% { opacity: .5; transform: scale(1.05); } }
+@keyframes pl-float { 50% { transform: translateY(-12px) rotate(2deg); } }
+@keyframes pl-open-left { from { transform: none; } }
+@keyframes pl-open-right { from { transform: none; } }
+@keyframes pl-grain { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 18% { opacity: 1; } 70% { opacity: .9; } 100% { opacity: 0; transform: translate(var(--dx), -230px) scale(1); } }
+@keyframes pl-pill-0 { 0% { opacity: 0; transform: translateY(8px); } 4%, 30% { opacity: 1; transform: none; } 34%, 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes pl-pill-1 { 0%, 32% { opacity: 0; transform: translateY(8px); } 37%, 62% { opacity: 1; transform: none; } 66%, 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes pl-pill-2 { 0%, 64% { opacity: 0; transform: translateY(8px); } 69%, 96% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes pl-bar-0 { 0%, 4% { transform: scaleX(0); } 32%, 97% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes pl-bar-1 { 0%, 34% { transform: scaleX(0); } 64%, 97% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes pl-bar-2 { 0%, 64% { transform: scaleX(0); } 72%, 97% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes pl-done { 0%, 70% { opacity: 0; transform: scale(.3); } 74% { opacity: 1; transform: scale(1.15); } 77%, 97% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes pl-shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+/* less motion: one still picture, capsule open, request completed */
+@media (prefers-reduced-motion: reduce) {
+  .pl-ring, .pl-float, .pl-pill, .pl-bar, .pl-done, .pl-grain, .pl-card, .pl-shake { animation: none !important; }
+  .pl-pill-2, .pl-done { opacity: 1; } .pl-bar { transform: none; }
+}

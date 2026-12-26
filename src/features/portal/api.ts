@@ -1,9 +1,11 @@
 import { supabase } from '../../lib/supabase'
-import { loginEmail, pinToPassword, type FieldCfg, type PortalKind, type PortalStatus } from './portalLogic'
+import { isAdminUser, loginEmail, pinToPassword, type FieldCfg, type PortalKind, type PortalStatus } from './portalLogic'
 
 export interface PortalMe {
   role: 'admin' | 'dm' | 'rep'
   name: string
+  /** admin only: false for the portal's own admin login, which has no access to the Hub */
+  hub?: boolean
   code?: string
   rep_id?: number
   manager_id?: number
@@ -57,13 +59,14 @@ export const exportRows = (ids: number[]) => rpc<ExportRow[]>('portal_export_row
 export const notificationsList = () => rpc<Notification[]>('portal_notifications_list')
 export const notificationsRead = () => rpc<void>('portal_notifications_read')
 
-/** Sign in with employee code + PIN (tries rep, then manager). */
+/** Sign in with employee code + PIN (tries rep, then manager), or with the username Admin. */
 export async function codeSignIn(code: string, pin: string): Promise<string | null> {
-  for (const role of ['rep', 'dm'] as const) {
+  for (const role of isAdminUser(code) ? (['admin'] as const) : (['rep', 'dm'] as const)) {
     const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(role, code), password: pinToPassword(pin) })
     if (!error) return null
+    if (error.status !== 400) return error.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'No connection. Check your internet and try again.'
   }
-  return 'Wrong code or PIN'
+  return 'Wrong username or PIN'
 }
 
 /** Change PIN: the current PIN is re-checked first. */

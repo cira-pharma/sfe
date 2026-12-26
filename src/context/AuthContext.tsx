@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 
-export type Role = 'admin' | 'dm' | 'rep'
+export type Role = 'admin' | 'dm' | 'rep' | 'portal_admin'
 
 interface AuthState {
   session: Session | null

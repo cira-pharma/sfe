@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
-import { loginEmail, pinToPassword, hasTitlePrefix, pinProblem, cleanName, normName, nameProblem, phoneProblem, addressProblem, normPhone, fieldMap, countByStatus, composeAccountName, buildSteps, groupByType, totals, shownStatus, rejectedBySfe } from '../src/features/portal/portalLogic.ts'
+import { isAdminUser, loginEmail, pinToPassword, hasTitlePrefix, pinProblem, cleanName, normName, nameProblem, phoneProblem, addressProblem, normPhone, fieldMap, countByStatus, composeAccountName, buildSteps, groupByType, totals, shownStatus, rejectedBySfe } from '../src/features/portal/portalLogic.ts'
 
 assert.equal(loginEmail('rep', ' 1C0813 '), 'rep-1c0813@portal.cira.app')
 assert.equal(loginEmail('dm', 'M-12'), 'dm-m12@portal.cira.app')
+assert.equal(loginEmail('admin', 'Admin'), 'admin@portal.cira.app')
+assert.ok(isAdminUser(' Admin '))
+assert.ok(!isAdminUser('1C0813'))
 assert.equal(pinToPassword('1234'), 'cira-1234')
 for (const n of ['د. أحمد', 'دكتور محمد', 'أ.د سامي', 'Dr. Ali', 'dr ali', 'دكتورة منى']) assert.ok(hasTitlePrefix(n), n)
 for (const n of ['أحمد دكتور', 'Drake Ali', 'محمد']) assert.ok(!hasTitlePrefix(n), n)
