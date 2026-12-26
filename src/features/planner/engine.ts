@@ -98,6 +98,8 @@ export interface DoctorProfile {
 export function doctorProfiles(inp: PlannerInput): Map<number, DoctorProfile> {
   const own = new Map<number, [string, number | null][]>()
   for (const [d, day, t] of inp.own) { const l = own.get(d) ?? []; l.push([day, t]); own.set(d, l) }
+  // the visits already done this month show his weekdays too (no time on them)
+  for (const [d, day] of inp.done) { const l = own.get(d) ?? []; l.push([day, null]); own.set(d, l) }
   const other = new Map<number, [string, number | null][]>()
   for (const [d, day, t] of inp.other) { const l = other.get(d) ?? []; l.push([day, t]); other.set(d, l) }
   const hints = new Map<number, [number, boolean][]>()

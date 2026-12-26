@@ -91,4 +91,40 @@ t('a doctor the rep reported as closed is not planned', () => {
   const l = P.itemsFromResult(inp, E.generatePlan(inp), [1])
   assert.equal(get('1-1', l).day, null); assert.match(get('1-1', l).reason, /moved or closed/)
 })
+// Month in progress: visits up to 12 Jan are on the system, planning starts on 13 Jan.
+const FROM = '2027-01-13'
+const doneList = [[1, '2027-01-02'], [2, '2027-01-02'], [9, '2027-01-03'], [10, '2027-01-10'], [3, '2027-01-11'], [99, '2027-01-11']]
+const midInp = input({ done: doneList, fromDay: FROM })
+const mid = P.editContext(midInp)
+const midItems = P.itemsFromResult(midInp, E.generatePlan(midInp))
+t('month in progress: done visits are locked and only the days left are planned', () => {
+  assert.equal(midItems.length, 32)
+  assert.deepEqual(midItems.filter((i) => i.done).map((i) => [i.doctor_id, i.day]), [[1, '2027-01-02'], [2, '2027-01-02'], [9, '2027-01-03'], [10, '2027-01-10'], [3, '2027-01-11']].sort((a, b) => a[1].localeCompare(b[1])).sort((a, b) => a[0] - b[0]))
+  assert.ok(midItems.filter((i) => i.day && !i.done).every((i) => i.day >= FROM))
+  assert.ok(P.rowsOf(mid, midItems).every((r) => r.day >= FROM))
+  assert.equal(P.checkMove(mid, midItems, get('1-1', midItems), '2027-01-23').level, 'no')
+  const free = midItems.map((i) => (i.done ? i : { ...i, day: null }))
+  assert.match(P.checkMove(mid, free, get('1-2', free), '2027-01-09').text, /done/)
+  assert.match(P.checkMove(mid, free, get('3-2', free), '2027-01-16').text, /Only 5 days/)
+})
+t('month in progress: the KPIs count done and planned visits, off-list ones in the call rate only', () => {
+  const k = P.kpiOf(mid, midItems), d = P.doneKpi(mid)
+  assert.equal(k.done, 6)
+  assert.ok(Math.abs(d.covEnd - 5 / 16) < 1e-9 && Math.abs(d.pcf - 5 / 32) < 1e-9)
+  assert.ok(Math.abs(d.achCr - 6 / (10 * mid.open.filter((x) => x < FROM).length)) < 1e-9)
+  assert.ok(k.covEnd > d.covEnd)
+  assert.equal(P.doneKpi(ctx), null)
+})
+t('a plan saved before the visits came in: done ones take their place, missed days go to the side list', () => {
+  const saved = items.map((i) => ({ ...i, day: null, orig: null }))
+  const plan = put(put(put(put(saved, '1-1', '2027-01-02'), '1-2', '2027-01-16'), '4-1', '2027-01-04'), '3-1', '2027-01-16')
+  const s = P.syncItems(mid, plan)
+  assert.equal(s.length, 32)
+  assert.deepEqual(s.filter((i) => i.doctor_id === 1).map((i) => [i.day, i.done === true]), [['2027-01-02', true], ['2027-01-16', false]])
+  assert.match(get('4-1', s).reason, /no visit is on the system/)
+  assert.equal(get('3-2', s).day, null)
+  assert.match(get('3-2', s).reason, /7 days/)
+  assert.ok(s.every((i) => i.done || i.day === null || i.day >= FROM))
+})
+
 console.log(`\n${n} tests passed`)

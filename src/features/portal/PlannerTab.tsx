@@ -15,12 +15,18 @@ const monthStart = (add: number) => {
   const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number)
   return new Date(Date.UTC(y, m - 1 + add, 1)).toISOString().slice(0, 10)
 }
+/** This month while it still has a PM day to plan, then the next one. */
+const firstMonth = (months: string[]) => {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date())
+  for (let t = Date.parse(`${today}T00:00:00Z`); new Date(t).toISOString().slice(0, 7) === months[0].slice(0, 7); t += 86400000) if (![4, 5].includes(new Date(t).getUTCDay())) return months[0]
+  return months[1]
+}
 const monthName = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 /** Rep Portal > My plan: generate the month, change it on a calendar, save it. */
 export default function PlannerTab() {
-  const months = useMemo(() => [monthStart(1), monthStart(0)], [])
-  const [month, setMonth] = useState(months[0])
+  const months = useMemo(() => [monthStart(0), monthStart(1)], [])
+  const [month, setMonth] = useState(() => firstMonth(months))
   const [data, setData] = useState<PlannerOpen | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [items, setItems] = useState<EditItem[] | null>(null)
@@ -35,7 +41,7 @@ export default function PlannerTab() {
     try {
       const d = await openPlanner(m)
       setData(d)
-      if (d.plan) setItems(d.plan.items ? syncItems(editContext(d.inputs), d.plan.items) : itemsFromRows(d.inputs, d.plan.rows))
+      if (d.plan) setItems(syncItems(editContext(d.inputs), d.plan.items ?? itemsFromRows(d.inputs, d.plan.rows)))
     } catch (e) { setError(errText(e)) }
   }, [])
   useEffect(() => { void load(month) }, [load, month])
@@ -111,22 +117,24 @@ export default function PlannerTab() {
   if (!data || !ctx) return <>{head}<Loader2 className="mx-auto h-6 w-6 animate-spin" aria-label="Loading your plan" /></>
   if (data.inputs.doctors.length === 0) return <>{head}<Card className="p-6">You have no clinics list for this month yet. Contact SFE Team.</Card></>
 
-  const daysOff = <DaysOff month={month} open={ctx.open} mine={data.daysOff} busy={busy} locked={locked} onToggle={(d, off) => void toggleDay(d, off)} />
+  // the last day whose real visits are on the system
+  const lastDone = ctx.from ? new Date(Date.parse(`${ctx.from}T00:00:00Z`) - 86400000).toISOString().slice(0, 10) : null
+  const daysOff = <DaysOff month={month} open={ctx.left} mine={data.daysOff} busy={busy} locked={locked} onToggle={(d, off) => void toggleDay(d, off)} />
   if (!items) {
     return (
       <>
         {head}
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="flex flex-col items-start gap-5 p-6">
-            <p className="max-w-prose text-base leading-relaxed">The system builds your month from your own visits. Then you move, remove or add doctors until it fits you.</p>
-            <Button variant="primary" className="h-12 px-8 text-base" disabled={busy || ctx.open.length === 0} onClick={generate}>
-              {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Sparkles className="h-5 w-5" aria-hidden />} Generate my plan
+            <p className="max-w-prose text-base leading-relaxed">{lastDone ? `Your ${data.inputs.done.length} visits up to ${dayLabel(lastDone)} are done and stay as they are. The system plans the ${ctx.left.length} days left with the visits you are most likely to make, then you change them until they fit you.` : 'The system builds your month from your own visits. Then you move, remove or add doctors until it fits you.'}</p>
+            <Button variant="primary" className="h-12 px-8 text-base" disabled={busy || ctx.left.length === 0} onClick={generate}>
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Sparkles className="h-5 w-5" aria-hidden />} {lastDone ? `Plan the rest of ${monthName(month).split(' ')[0]}` : 'Generate my plan'}
             </Button>
           </Card>
           <Card className="p-6">
             <h2 className="mb-2 text-base font-semibold">Your month</h2>
             <dl>
-              {[['Doctors on your list', data.inputs.doctors.length], ['Open PM days', ctx.open.length], ['Daily target', `${ctx.target} visits`]].map(([k, v]) => (
+              {[['Doctors on your list', data.inputs.doctors.length], ...(lastDone ? [['Visits done', data.inputs.done.length], ['PM days left', ctx.left.length]] : [['Open PM days', ctx.open.length]]), ['Daily target', `${ctx.target} visits`]].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-4 border-t py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="font-semibold">{v}</dd></div>
               ))}
             </dl>
@@ -141,6 +149,7 @@ export default function PlannerTab() {
   return (
     <>
       {head}
+      {lastDone && !locked && <p className="flex items-center gap-2 text-sm"><Lock className="h-4 w-4 shrink-0 text-success" aria-hidden /><span>Visits up to <strong>{dayLabel(lastDone)}</strong> are done and locked. You can change the <strong>{ctx.left.length} days</strong> after it.</span></p>}
       <KpiBand ctx={ctx} now={now} system={system} />
       <PlanCalendar key={month} ctx={ctx} month={month} items={items} locked={locked} onMove={move} />
       {!locked && <Card className="p-4">{daysOff}</Card>}

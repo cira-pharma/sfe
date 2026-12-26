@@ -15,6 +15,7 @@ export interface EditItem {
   reason: string | null  // why the system did not place it
   guess: string | null   // the system's best guess for a visit it is not sure about
   why: string | null     // the rep's reason for his change
+  done?: boolean         // a real visit already on the system: it can't be moved or removed
 }
 export interface EditContext {
   inp: PlannerInput
@@ -22,6 +23,9 @@ export interface EditContext {
   rep: RepProfile
   target: number
   open: string[]
+  left: string[]           // open days that can still be planned
+  from: string | null      // first day to plan; the visits before it are done
+  doneOther: Map<string, number> // done visits per day to doctors who are not on the list
   closed: Map<string, string>
   midDay: string | null
   totalCap: number
@@ -49,11 +53,26 @@ const REASON: Record<Unsure, string> = {
 export function editContext(inp: PlannerInput): EditContext {
   const target = inp.daily_target ?? 10
   const open = inp.days.filter((d) => !d.closed).map((d) => d.day)
+  const listed = new Set(inp.doctors.map((d) => d.doctor_id))
+  const doneOther = new Map<string, number>()
+  for (const [d, day] of inp.done) if (!listed.has(d)) doneOther.set(day, (doneOther.get(day) ?? 0) + 1)
   return {
-    inp, target, open, profiles: doctorProfiles(inp), rep: repProfile(inp, target),
+    inp, target, open, from: inp.fromDay, left: open.filter((d) => !inp.fromDay || d >= inp.fromDay), doneOther, profiles: doctorProfiles(inp), rep: repProfile(inp, target),
     closed: new Map(inp.days.filter((d) => d.closed).map((d) => [d.day, d.reason ?? 'closed'])),
     midDay: open[Math.ceil(open.length / 2) - 1] ?? null, totalCap: Math.floor(RULES.capPct * target * open.length),
   }
+}
+
+/** The visits already done this month, per doctor, oldest first. */
+function doneItems(inp: PlannerInput): Map<number, EditItem[]> {
+  const out = new Map<number, EditItem[]>()
+  const done = [...inp.done].sort((a, b) => a[1].localeCompare(b[1]))
+  for (const [doctor_id, day] of done) {
+    const l = out.get(doctor_id) ?? []
+    l.push({ id: `${doctor_id}-${l.length + 1}`, doctor_id, day, orig: day, reason: null, guess: null, why: null, done: true })
+    out.set(doctor_id, l)
+  }
+  return out
 }
 
 /** The system plan as movable visits. What the system is not sure about goes to the side list, with its best guess. */
@@ -61,8 +80,9 @@ export function itemsFromResult(inp: PlannerInput, res: PlanResult, closedDoctor
   const gone = new Set(closedDoctors)
   const reasonOf = new Map(res.summary.unplaced.map((u) => [`${u.doctor_id}-${u.visit_no}`, u.reason]))
   const rowOf = new Map(res.rows.map((r) => [`${r.doctor_id}-${r.visit_no}`, r]))
-  const out: EditItem[] = []
-  for (const d of inp.doctors) for (let k = 1; k <= d.freq; k++) {
+  const done = doneItems(inp)
+  const out: EditItem[] = inp.doctors.flatMap((d) => done.get(d.doctor_id) ?? [])
+  for (const d of inp.doctors) for (let k = (done.get(d.doctor_id)?.length ?? 0) + 1; k <= d.freq; k++) {
     const id = `${d.doctor_id}-${k}`
     const row = rowOf.get(id)
     const reason = gone.has(d.doctor_id) ? 'You said this clinic moved or closed.' : row?.unsure ? REASON[row.unsure] : row ? null : reasonOf.get(id) ?? 'No day fits this visit.'
@@ -83,16 +103,28 @@ export function itemsFromRows(inp: PlannerInput, rows: { doctor_id: number; day:
 }
 
 /**
- * A saved calendar against today's list and open days: new doctors are added to the side list, doctors who left are dropped,
- * and a visit on a day that has since closed goes back to the side list.
+ * A saved calendar against today's list, open days and real visits: new doctors are added to the side list, doctors who left
+ * are dropped, the done visits take their place, and a visit whose day has passed or closed goes back to the side list.
  */
 export function syncItems(ctx: EditContext, saved: EditItem[]): EditItem[] {
-  const have = new Map(saved.map((i) => [i.id, i]))
-  const open = new Set(ctx.open)
-  return itemsFromRows(ctx.inp, []).map((blank) => {
-    const s = have.get(blank.id)
-    if (!s) return { ...blank, reason: 'New on your list.' }
-    return s.day && !open.has(s.day) ? { ...s, day: null, reason: `${dayLabel(s.day)} is now closed.` } : s
+  const done = doneItems(ctx.inp)
+  const left = new Set(ctx.left)
+  const past = (day: string | null) => day !== null && ctx.from !== null && day < ctx.from
+  return ctx.inp.doctors.flatMap((d) => {
+    const did = done.get(d.doctor_id) ?? []
+    const last = did[did.length - 1]?.day ?? null
+    const plan = saved.filter((i) => i.doctor_id === d.doctor_id && !i.done).map((i): EditItem => {
+      if (past(i.day)) return { ...i, day: null, orig: null, why: null, reason: `Planned for ${dayLabel(i.day!)}, but no visit is on the system.` }
+      if (i.day && !left.has(i.day)) return { ...i, day: null, reason: `${dayLabel(i.day)} is now closed.` }
+      if (i.day && last && apart(last, i.day) < RULES.minGapDays) return { ...i, day: null, orig: null, why: null, reason: `Less than ${RULES.minGapDays} days after the visit on ${dayLabel(last)}.` }
+      return past(i.orig) ? { ...i, orig: null, why: null, reason: i.reason ?? 'Not in the saved plan.' } : i
+    })
+    // the done visits take the earliest places: what still has a day comes first in the places left
+    if (did.length > 0) plan.sort((a, b) => (a.day ?? '9').localeCompare(b.day ?? '9'))
+    const rest = Array.from({ length: Math.max(0, d.freq - did.length) }, (_, n): EditItem => ({
+      ...(plan[n] ?? { doctor_id: d.doctor_id, day: null, orig: null, reason: 'New on your list.', guess: null, why: null }), id: `${d.doctor_id}-${did.length + n + 1}`,
+    }))
+    return [...did, ...rest]
   })
 }
 
@@ -105,6 +137,8 @@ export function checkMove(ctx: EditContext, items: EditItem[], item: EditItem, d
   const ask = (text: string): MoveCheck => ({ level: 'ask', text })
   const p = ctx.profiles.get(item.doctor_id)
   if (!p) return no('This doctor is not on your list')
+  if (item.done) return no('This visit is already done')
+  if (ctx.from && day < ctx.from) return no('This day is done')
   const closed = ctx.closed.get(day)
   if (closed !== undefined || !ctx.open.includes(day)) return no(`Closed: ${closed ?? 'not a working evening'}`)
   if (item.day !== day && items.filter((i) => i.day === day).length >= ctx.rep.dayCap) return no(`This day is full (${ctx.rep.dayCap} visits)`)
@@ -113,7 +147,7 @@ export function checkMove(ctx: EditContext, items: EditItem[], item: EditItem, d
     if (n === 0) return no('This doctor is already on this day')
     if (n < RULES.minGapDays) return no(`Only ${n} day${n === 1 ? '' : 's'} from the other visit`)
   }
-  if (item.day === null && items.filter((i) => i.day).length >= ctx.totalCap) return no(`The month is full (${ctx.totalCap} visits)`)
+  if (item.day === null && ctx.inp.done.length + items.filter((i) => i.day && !i.done).length >= ctx.totalCap) return no(`The month is full (${ctx.totalCap} visits)`)
   if (p.loose.size > 0 && !p.loose.has(isoDow(day))) return ask(`Never seen on ${dowName(isoDow(day))} before`)
   const others = bricksOn(ctx, items, day, item.id)
   const b = p.doc.brick_id
@@ -140,11 +174,13 @@ export function dayView(ctx: EditContext, items: EditItem[], day: string): DayVi
   return { items: list, bricks: bricksOn(ctx, items, day).map((b) => brickName(ctx, b)), start: start === null ? null : hhmm(Math.floor(start / 15) * 15), last: times.length > 0 ? hhmm(Math.max(...times)) : null }
 }
 
-/** The placed visits as plan rows (visit numbers follow the dates). */
+/** The placed visits as plan rows (visit numbers follow the dates). The done visits are not plan rows. */
 export function rowsOf(ctx: EditContext, items: EditItem[]): PlanRow[] {
   const seen = new Map<number, number>()
-  return ctx.open.flatMap((day) => {
-    const v = dayView(ctx, items, day)
+  for (const i of items) if (i.done) seen.set(i.doctor_id, (seen.get(i.doctor_id) ?? 0) + 1)
+  const plan = items.filter((i) => !i.done)
+  return ctx.left.flatMap((day) => {
+    const v = dayView(ctx, plan, day)
     return v.items.map((i, k): PlanRow => {
       const p = ctx.profiles.get(i.doctor_id)
       const no = (seen.get(i.doctor_id) ?? 0) + 1
@@ -156,6 +192,11 @@ export function rowsOf(ctx: EditContext, items: EditItem[]): PlanRow[] {
 }
 export const kpiOf = (ctx: EditContext, items: EditItem[]): PlanKpi => planKpi(ctx.inp, rowsOf(ctx, items), ctx.midDay, ctx.target, ctx.open.length)
 export const systemKpi = (ctx: EditContext, items: EditItem[]): PlanKpi => kpiOf(ctx, items.map((i) => ({ ...i, day: i.orig })))
+
+/** The KPIs of the done visits alone, on the days that have passed; null when nothing is done yet. */
+export function doneKpi(ctx: EditContext): PlanKpi | null {
+  return ctx.inp.done.length === 0 ? null : planKpi(ctx.inp, [], ctx.midDay, ctx.target, ctx.open.length - ctx.left.length)
+}
 
 /** Total KPI points one more visit to this doctor would add. */
 export function gainOf(ctx: EditContext, items: EditItem[], i: EditItem): number {

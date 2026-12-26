@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { GripVertical, X } from 'lucide-react'
+import { Check, GripVertical, Lock, X } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { cn } from '../../lib/utils'
 import { checkMove, dayLabel, dayView, dowList, gainOf, isoDow, type EditContext, type EditItem, type MoveLevel } from '../planner/editPlan'
@@ -42,9 +42,9 @@ export default function PlanCalendar({ ctx, month, items, locked, onMove }: Prop
   const narrow = useNarrow()
   const weeks = useMemo(() => weeksOf(month), [month])
   const [view, setView] = useState<'month' | 'week'>('month')
-  const [week, setWeek] = useState(0)
+  const [week, setWeek] = useState(() => Math.max(0, weeks.findIndex((w) => w.some((d) => d !== null && d === ctx.left[0]))))
   const [open, setOpen] = useState<Set<number>>(new Set())
-  const [day, setDay] = useState(ctx.open[0] ?? month)
+  const [day, setDay] = useState(ctx.left[0] ?? ctx.open[0] ?? month)
   const [tab, setTab] = useState<'day' | 'tray'>('day')
   const [sheet, setSheet] = useState<string | null>(null)
   const [drag, setDrag] = useState<string | null>(null)
@@ -119,15 +119,25 @@ export default function PlanCalendar({ ctx, month, items, locked, onMove }: Prop
     const why = ctx.closed.get(d) ?? 'Holiday'
     return why === 'other' ? 'Day off' : why
   }
+  /** A day that is over: its real visits are on the system, so nothing on it can change. */
+  const isDone = (d: string) => ctx.from !== null && d < ctx.from
+  const doneOn = (d: string) => items.filter((i) => i.done && i.day === d).length + (ctx.doneOther.get(d) ?? 0)
   const info = (d: string) => {
     const closed = closedText(d)
-    if (closed) return closed.charAt(0).toUpperCase() + closed.slice(1)
     const v = dayView(ctx, items, d)
+    const extra = ctx.doneOther.get(d) ?? 0
+    if (isDone(d) && doneOn(d) > 0) return [v.bricks.join(' + '), extra > 0 ? `${extra} not on your list` : ''].filter(Boolean).join(' · ')
+    if (closed) return closed.charAt(0).toUpperCase() + closed.slice(1)
+    if (isDone(d)) return 'No visits on the system'
     return v.items.length === 0 ? (locked ? 'No visits' : 'Open day. Drop doctors here.') : `${v.bricks.join(' + ')}${v.start ? `, from ${v.start}` : ''}`
   }
 
   const dot = (i: EditItem) => <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full border-2 border-primary', !isRepeat(i) && 'bg-primary')} />
-  const chip = (i: EditItem) => (
+  const chip = (i: EditItem) => i.done ? (
+    <div key={i.id} title={`${nameOf(i)}: done`} className="flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md bg-success-soft px-2 text-13 text-success">
+      <Check className="h-3.5 w-3.5 shrink-0" aria-label="Done" /><span dir="auto" className="truncate">{nameOf(i)}</span>
+    </div>
+  ) : (
     <button key={i.id} type="button" title={nameOf(i)} {...press(i.id, false)}
       className={cn('flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md border px-2 text-left text-13 hover:border-primary', !locked && 'cursor-grab', i.day !== i.orig ? 'border-primary bg-accent' : 'bg-background', drag === i.id && 'opacity-40')}>
       {dot(i)}<span dir="auto" className="truncate">{nameOf(i)}</span>
@@ -135,6 +145,12 @@ export default function PlanCalendar({ ctx, month, items, locked, onMove }: Prop
   )
   const card = (i: EditItem) => {
     const d = ctx.profiles.get(i.doctor_id)?.doc
+    if (i.done) return (
+      <div key={i.id} className="flex items-center gap-3 rounded-control bg-success-soft px-3 py-2">
+        <Check className="h-5 w-5 shrink-0 text-success" aria-label="Done" />
+        <div className="min-w-0"><div dir="auto" className="break-words font-semibold">{nameOf(i)}</div><div className="text-13 text-muted-foreground" dir="auto">{d?.brick}</div></div>
+      </div>
+    )
     const reason = i.day ? null : i.orig ? `You removed this visit from ${dayLabel(i.orig)}.` : i.reason
     return (
       <div key={i.id} className={cn('flex items-stretch rounded-control border bg-card', i.day && i.day !== i.orig && 'border-primary bg-accent', drag === i.id && 'opacity-40')}>
@@ -168,8 +184,8 @@ export default function PlanCalendar({ ctx, month, items, locked, onMove }: Prop
     const all = view === 'week' || open.has(w)
     const c = heldChecks?.get(d)
     return (
-      <div key={d} data-day={d} className={cn('flex min-w-0 flex-col gap-1 rounded-card border p-2 transition-colors', view === 'week' ? 'min-h-96' : 'min-h-36', c ? TONE[c.level] : closedText(d) ? 'bg-muted' : 'bg-card', held && over === d && 'ring-2 ring-current')}>
-        <div className="flex items-baseline justify-between px-0.5"><span className="font-display text-lg font-bold text-foreground">{Number(d.slice(8))}</span>{!closedText(d) && <span className="tnum text-xs font-medium text-muted-foreground">{v.items.length} of {ctx.rep.dayCap}</span>}</div>
+      <div key={d} data-day={d} className={cn('flex min-w-0 flex-col gap-1 rounded-card border p-2 transition-colors', view === 'week' ? 'min-h-96' : 'min-h-36', c ? TONE[c.level] : closedText(d) || isDone(d) ? 'bg-muted' : 'bg-card', held && over === d && 'ring-2 ring-current')}>
+        <div className="flex items-baseline justify-between px-0.5"><span className="font-display text-lg font-bold text-foreground">{Number(d.slice(8))}</span>{isDone(d) ? doneOn(d) > 0 && <span className="tnum inline-flex items-center gap-1 text-xs font-semibold text-success"><Lock className="h-3 w-3" aria-hidden />{doneOn(d)} done</span> : !closedText(d) && <span className="tnum text-xs font-medium text-muted-foreground">{v.items.length} of {ctx.rep.dayCap}</span>}</div>
         <div className="px-0.5 pb-0.5 text-xs text-muted-foreground" dir="auto">{info(d)}</div>
         <div className={cn('text-foreground', view === 'week' ? 'space-y-1.5' : 'space-y-1')}>{(all ? v.items : v.items.slice(0, SHOWN)).map(chip)}</div>
         {view === 'month' && v.items.length > SHOWN && (
@@ -190,11 +206,12 @@ export default function PlanCalendar({ ctx, month, items, locked, onMove }: Prop
               if (!d) return <span key={k} />
               const c = heldChecks?.get(d)
               const sel = !held && tab === 'day' && day === d
-              const n = items.filter((i) => i.day === d).length
+              const passed = isDone(d)
+              const n = passed ? doneOn(d) : items.filter((i) => i.day === d).length
               return (
-                <button key={d} type="button" data-day={d} aria-pressed={sel} aria-label={`${dayLabel(d)}, ${closedText(d) ?? `${n} visits`}`} onClick={() => { setDay(d); setTab('day') }}
-                  className={cn('flex min-h-11 flex-col items-center justify-center rounded-control border text-xs leading-tight', c ? TONE[c.level] : sel ? 'border-primary bg-primary text-primary-foreground' : closedText(d) ? 'bg-muted text-muted-foreground' : 'bg-card', held && over === d && 'ring-2 ring-current')}>
-                  <span className="whitespace-nowrap font-semibold">{dowName(isoDow(d))} {Number(d.slice(8))}</span><span className="tnum">{closedText(d) ? 'Off' : n}</span>
+                <button key={d} type="button" data-day={d} aria-pressed={sel} aria-label={`${dayLabel(d)}, ${passed ? `${n} done` : closedText(d) ?? `${n} visits`}`} onClick={() => { setDay(d); setTab('day') }}
+                  className={cn('flex min-h-11 flex-col items-center justify-center rounded-control border text-xs leading-tight', c ? TONE[c.level] : sel ? 'border-primary bg-primary text-primary-foreground' : passed && n > 0 ? 'bg-success-soft text-success' : closedText(d) || passed ? 'bg-muted text-muted-foreground' : 'bg-card', held && over === d && 'ring-2 ring-current')}>
+                  <span className="whitespace-nowrap font-semibold">{dowName(isoDow(d))} {Number(d.slice(8))}</span><span className="tnum inline-flex items-center gap-0.5">{passed && n > 0 && <Check className="h-3 w-3" aria-hidden />}{passed ? n || '–' : closedText(d) ? 'Off' : n}</span>
                 </button>
               )
             })}
@@ -209,6 +226,7 @@ export default function PlanCalendar({ ctx, month, items, locked, onMove }: Prop
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
+              {ctx.from && <span className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-success" aria-hidden />Done, locked</span>}
               <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-primary" aria-hidden />First visit</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full border-2 border-primary" aria-hidden />Repeat visit</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-3 w-4 rounded border border-primary bg-accent" aria-hidden />You changed it</span>
@@ -254,7 +272,7 @@ export default function PlanCalendar({ ctx, month, items, locked, onMove }: Prop
               return (
                 <button key={d} type="button" disabled={now || c.level === 'no'} title={c.text} aria-label={`${dayLabel(d)}: ${now ? 'current day' : c.text}`} onClick={() => { onMove(picked.id, d); setSheet(null) }}
                   className={cn('min-h-12 rounded-control border text-xs leading-tight', now ? 'border-primary bg-primary text-primary-foreground' : TONE[c.level])}>
-                  <span className="block font-semibold">{dowName(isoDow(d))} {Number(d.slice(8))}</span><span className="tnum">{now ? 'Now' : closedText(d) ? 'Off' : `${items.filter((i) => i.day === d).length} of ${ctx.rep.dayCap}`}</span>
+                  <span className="block font-semibold">{dowName(isoDow(d))} {Number(d.slice(8))}</span><span className="tnum">{now ? 'Now' : isDone(d) ? 'Done' : closedText(d) ? 'Off' : `${items.filter((i) => i.day === d).length} of ${ctx.rep.dayCap}`}</span>
                 </button>
               )
             })}
