@@ -71,11 +71,11 @@ const countText = (n: number) => `${n} ${n === 1 ? 'request' : 'requests'} sent`
 export function GroupBar({ type, sub, open, onToggle, children }: { type: string; sub: string; open: boolean; onToggle: () => void; children?: ReactNode }) {
   const Icon = type === DEACTIVATION ? UserMinus : TYPE_ICON[type] ?? Stethoscope
   return (
-    <div className="gap-4 bg-brand p-3 text-white md:px-[18px] lg:flex lg:items-center">
+    <div className="gap-4 bg-group p-3 md:px-[18px] lg:flex lg:items-center">
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-11 w-full items-center gap-3 text-start lg:w-auto lg:flex-1">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-brand-2"><Icon className="h-5 w-5" aria-hidden /></span>
-        <span className="min-w-0 flex-1"><b className="block text-lg font-semibold leading-tight">{type}</b><span className="tnum text-sm text-white/80">{sub}</span></span>
-        <ChevronDown className={cn('h-5 w-5 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden />
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-card text-primary"><Icon className="h-5 w-5" aria-hidden /></span>
+        <span className="min-w-0 flex-1"><b className="block text-lg font-semibold leading-tight">{type}</b><span className="tnum text-sm text-muted-foreground">{sub}</span></span>
+        <ChevronDown className={cn('h-5 w-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
       {children}
     </div>
@@ -100,7 +100,7 @@ function TypeGroup({ type, rows, startOpen, startPick = '', showRep, onOpen }: {
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:mt-0 lg:w-[660px]">
           {MAIN_STATUSES.map((s) => (
             <button key={s} type="button" aria-pressed={open && pick === s} disabled={!t[s]} onClick={() => choose(s)}
-              className={cn('flex min-h-11 items-center gap-2 rounded-xl border-2 px-2.5 py-1 text-start transition-colors', !t[s] ? 'border-transparent bg-white/10 text-white/75' : open && pick === s ? cn(LOOK[s].on, 'text-foreground') : 'border-transparent bg-card text-foreground hover:bg-card/90')}>
+              className={cn('flex min-h-11 items-center gap-2 rounded-xl border-2 px-2.5 py-1 text-start transition-colors', !t[s] ? 'border-transparent bg-card/40 text-muted-foreground' : open && pick === s ? cn(LOOK[s].on, 'text-foreground') : 'border-transparent bg-card text-foreground hover:bg-card/90')}>
               <b className={cn('tnum text-xl font-semibold', t[s] > 0 && LOOK[s].text)}>{t[s]}</b>
               <span className="text-13 font-medium leading-tight">{STATUS_LABEL[s]}</span>
             </button>

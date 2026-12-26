@@ -24,7 +24,7 @@ export default {
         sidebar: c('sidebar'), 'sidebar-2': c('sidebar-2'), 'sidebar-fg': c('sidebar-fg'), 'sidebar-muted': c('sidebar-muted'),
         'sidebar-border': c('sidebar-border'), 'sidebar-hover': c('sidebar-hover'),
         // Rep Portal (only inside .brand-cira)
-        brand: c('brand'), 'brand-2': c('brand-2'), 'brand-red': c('brand-red'), returned: c('returned'), 'returned-soft': c('returned-soft'),
+        brand: c('brand'), 'brand-2': c('brand-2'), 'brand-red': c('brand-red'), group: c('group'), returned: c('returned'), 'returned-soft': c('returned-soft'),
         sec: 'hsl(var(--sec, var(--sec-default)) / <alpha-value>)',
       },
       borderRadius: { card: '14px', control: '10px' },
