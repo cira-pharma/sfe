@@ -22,6 +22,8 @@ export type OtherVisit = [doctorId: number, day: string, minutes: number | null]
 
 export interface PlannerDay { day: string; isodow: number; closed: boolean; reason: string | null }
 export interface PlannerDoctor { doctor_id: number; name: string; account: string | null; account_type: string | null; freq: number; brick_id: number | null; brick: string | null; lat: number | null; lng: number | null }
+/** What the plan table and the Excel show of a doctor. */
+export type PlanDoctor = Pick<PlannerDoctor, 'doctor_id' | 'name' | 'account' | 'freq' | 'brick'>
 export interface PlannerInput {
   rep: { id: number; name: string; code: string } | null
   month: string

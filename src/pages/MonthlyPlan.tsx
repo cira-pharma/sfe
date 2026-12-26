@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarRange, CheckCircle2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Plus, Save, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ErrorBoundary } from '../components/app/ErrorBoundary'
@@ -6,11 +6,11 @@ import { EmptyState, ErrorState, PageHeader } from '../components/app/states'
 import { Button } from '../components/ui/button'
 import { Card, Input, Skeleton } from '../components/ui/misc'
 import { downloadPlanWorkbook } from '../features/planner/planExport'
-import { dowName, generatePlan, RULES, type PlannerInput, type PlanRow, type PlanSummary, type Validation } from '../features/planner/engine'
+import { dowName, generatePlan, RULES, type PlanDoctor, type PlannerInput, type PlanRow, type PlanSummary, type Validation } from '../features/planner/engine'
 import RepPlansCard from '../features/planner/RepPlansCard'
 import { useAsync } from '../features/dashboard/useAsync'
 import {
-  addPlanRequest, approvePlan, deletePlanRequest, fetchPlannerInputs, fetchPlanReps, fetchPlanRequests, fetchSavedPlan, savePlan,
+  addPlanRequest, approvePlan, deletePlanRequest, fetchPlanDoctors, fetchPlannerInputs, fetchPlanReps, fetchPlanRequests, fetchSavedPlan, savePlan,
   type PlanRep, type PlanRequest, type SavedPlan,
 } from '../lib/api/planner'
 import { cn } from '../lib/utils'
@@ -116,7 +116,7 @@ function KpiCards({ s }: { s: PlanSummary }) {
 }
 
 /* ------------------------------ the plan ------------------------------ */
-function DaysTable({ s, rows, doctors }: { s: PlanSummary; rows: PlanRow[]; doctors: Map<number, PlannerInput['doctors'][number]> }) {
+function DaysTable({ s, rows, doctors }: { s: PlanSummary; rows: PlanRow[]; doctors: Map<number, PlanDoctor> }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
   const byDay = useMemo(() => {
     const m = new Map<string, PlanRow[]>()
@@ -220,43 +220,61 @@ function MonthlyPlanBody() {
   const [requests, setRequests] = useState<PlanRequest[]>([])
   const [saved, setSaved] = useState<SavedPlan | null>(null)
   const [work, setWork] = useState<Working | null>(null)
+  const [savedDoctors, setSavedDoctors] = useState<PlanDoctor[]>([])
   const [loading, setLoading] = useState(false)
+  const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [fromDay, setFromDay] = useState('')
 
-  const load = useCallback(async (repKey: number, m: string, keepWork: boolean) => {
+  // A newer rep / month makes the answers still on their way for the old one void.
+  const ticket = useRef(0)
+
+  /** Opening a rep reads only his closed days and his saved plan; the list and the visit history are read by Generate. */
+  const load = useCallback(async (repKey: number, m: string) => {
+    const mine = ++ticket.current
     setLoading(true)
     setError(null)
     try {
-      const [inp, req, sp] = await Promise.all([fetchPlannerInputs(repKey, m, fromDay || null), fetchPlanRequests(repKey, m), fetchSavedPlan(repKey, m)])
-      setInputs(inp)
+      const [req, sp] = await Promise.all([fetchPlanRequests(repKey, m), fetchSavedPlan(repKey, m)])
+      const docs = sp?.summary ? await fetchPlanDoctors(repKey, m, sp.rows.map((r) => r.doctor_id)) : []
+      if (mine !== ticket.current) return
       setRequests(req)
       setSaved(sp)
-      if (!keepWork) setWork(sp && sp.summary ? { rows: sp.rows, summary: sp.summary, dirty: false, validation: null } : null)
+      setSavedDoctors(docs)
+      setWork(sp && sp.summary ? { rows: sp.rows, summary: sp.summary, dirty: false, validation: null } : null)
     } catch (e) {
-      setError(errText(e))
+      if (mine === ticket.current) setError(errText(e))
     } finally {
-      setLoading(false)
+      if (mine === ticket.current) setLoading(false)
     }
-  }, [fromDay])
+  }, [])
 
   useEffect(() => {
-    setInputs(null); setRequests([]); setSaved(null); setWork(null); setError(null)
-    if (repId !== null && rep) void load(repId, month, false)
+    ticket.current++
+    setInputs(null); setRequests([]); setSaved(null); setSavedDoctors([]); setWork(null); setError(null); setLoading(false); setGenerating(false)
+    if (repId !== null && rep) void load(repId, month)
   }, [repId, month, rep, load])
 
   const locked = saved?.status === 'approved'
-  const doctors = useMemo(() => new Map((inputs?.doctors ?? []).map((d) => [d.doctor_id, d])), [inputs])
+  const doctors = useMemo(() => new Map<number, PlanDoctor>([...savedDoctors, ...(inputs?.doctors ?? [])].map((d) => [d.doctor_id, d])), [savedDoctors, inputs])
   const noList = inputs !== null && inputs.doctors.length === 0
 
-  const generate = () => {
-    if (!inputs) return
+  const generate = async () => {
+    if (repId === null) return
+    const mine = ticket.current
+    setGenerating(true)
     try {
-      const res = generatePlan(inputs)
+      const inp = await fetchPlannerInputs(repId, month, fromDay || null)
+      if (mine !== ticket.current) return
+      setInputs(inp)
+      if (inp.doctors.length === 0) { setWork(null); return }
+      const res = generatePlan(inp)
       setWork({ rows: res.rows, summary: res.summary, dirty: true, validation: res.validation })
     } catch (e) {
-      toast.error(`The planner failed: ${errText(e)}`)
+      if (mine === ticket.current) toast.error(`The plan could not be generated: ${errText(e)}`)
+    } finally {
+      if (mine === ticket.current) setGenerating(false)
     }
   }
   const persist = async (): Promise<number | null> => {
@@ -270,7 +288,7 @@ function MonthlyPlanBody() {
     setBusy(true)
     try {
       const id = await persist()
-      if (id !== null && repId !== null) { toast.success('Draft saved'); await load(repId, month, false) }
+      if (id !== null && repId !== null) { toast.success('Draft saved'); await load(repId, month) }
     } catch (e) { toast.error(errText(e)) } finally { setBusy(false) }
   }
   const approve = async () => {
@@ -280,7 +298,7 @@ function MonthlyPlanBody() {
     setBusy(true)
     try {
       const id = work.dirty || !saved ? await persist() : saved.id
-      if (id !== null) { await approvePlan(id); toast.success('Plan approved'); await load(repId, month, false) }
+      if (id !== null) { await approvePlan(id); toast.success('Plan approved'); await load(repId, month) }
     } catch (e) { toast.error(errText(e)) } finally { setBusy(false) }
   }
   const exportXlsx = () => {
@@ -289,7 +307,14 @@ function MonthlyPlanBody() {
       .catch((e) => toast.error(errText(e)))
   }
   const failed = work?.validation ? !work.validation.ok : false
-  const refreshRequests = () => { if (repId !== null) void load(repId, month, true) }
+  const refreshRequests = async () => {
+    if (repId === null) return
+    const mine = ticket.current
+    try {
+      const req = await fetchPlanRequests(repId, month)
+      if (mine === ticket.current) setRequests(req)
+    } catch (e) { toast.error(errText(e)) }
+  }
 
   return (
     <div className="space-y-4">
@@ -321,41 +346,39 @@ function MonthlyPlanBody() {
           <RepPlansCard reps={filtered} month={month} onOpen={setRepId} />
         </>
       ) : error ? (
-        <Card><ErrorState message={error} onRetry={() => void load(rep.rep_id, month, false)} /></Card>
-      ) : loading || !inputs ? (
+        <Card><ErrorState message={error} onRetry={() => void load(rep.rep_id, month)} /></Card>
+      ) : loading ? (
         <div className="space-y-3" aria-busy="true"><Skeleton className="h-24" /><Skeleton className="h-64" /></div>
       ) : (
         <>
-          <RequestsSection rep={rep.rep_id} month={month} requests={requests} locked={locked} onChanged={refreshRequests} />
-          {noList ? (
+          <RequestsSection rep={rep.rep_id} month={month} requests={requests} locked={locked || generating} onChanged={() => void refreshRequests()} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" disabled={locked || busy || generating} onClick={() => void generate()}><Sparkles className={cn('h-4 w-4', generating && 'animate-pulse')} aria-hidden /> {generating ? 'Generating…' : 'Generate plan'}</Button>
+            <Button disabled={!work || !work.dirty || locked || busy || generating || failed} onClick={() => void saveDraft()}><Save className="h-4 w-4" aria-hidden /> Save draft</Button>
+            <Button disabled={!work || locked || busy || generating || failed || !work.summary.targetsMet} title={work && !work.summary.targetsMet ? 'Coverage by mid-month, Coverage end and PCF must all be 90%+' : undefined} onClick={() => void approve()}><CheckCircle2 className="h-4 w-4" aria-hidden /> Approve</Button>
+            <Button disabled={!work || generating} onClick={exportXlsx}><FileSpreadsheet className="h-4 w-4" aria-hidden /> Download Excel</Button>
+            <label className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+              Re-plan from
+              <Input type="date" aria-label="Re-plan from" className="h-9 w-40" min={month} max={`${month.slice(0, 8)}31`} value={fromDay} disabled={locked || generating} onChange={(e) => setFromDay(e.target.value)} />
+            </label>
+            <span className="text-xs text-muted-foreground">
+              {inputs && <>{inputs.fromDay ? `Re-plan from ${inputs.fromDay}: ${inputs.done.length} visits already done are counted · ` : ''}List of {inputs.list_month?.slice(0, 7) ?? '—'} · {inputs.doctors.length} doctors · {inputs.doctors.reduce((a, d) => a + d.freq, 0)} visits · PM target {inputs.daily_target ?? 'not set'} a day · {inputs.own.length} past visits of his own</>}
+              {work?.dirty && ' · unsaved changes'}
+            </span>
+          </div>
+          {generating ? (
+            <div className="space-y-3" aria-busy="true"><Skeleton className="h-24" /><Skeleton className="h-64" /></div>
+          ) : noList ? (
             <Card><EmptyState title="No list for this rep" description={`${rep.name} has no PM list (Clinics / Poly Clinics) in ${month.slice(0, 7)} or before, so there is nothing to plan.`} /></Card>
-          ) : (
+          ) : work ? (
             <>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="primary" disabled={locked || busy} onClick={generate}><Sparkles className="h-4 w-4" aria-hidden /> Generate plan</Button>
-                <Button disabled={!work || !work.dirty || locked || busy || failed} onClick={() => void saveDraft()}><Save className="h-4 w-4" aria-hidden /> Save draft</Button>
-                <Button disabled={!work || locked || busy || failed || !work.summary.targetsMet} title={work && !work.summary.targetsMet ? 'Coverage by mid-month, Coverage end and PCF must all be 90%+' : undefined} onClick={() => void approve()}><CheckCircle2 className="h-4 w-4" aria-hidden /> Approve</Button>
-                <Button disabled={!work} onClick={exportXlsx}><FileSpreadsheet className="h-4 w-4" aria-hidden /> Download Excel</Button>
-                <label className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                  Re-plan from
-                  <Input type="date" aria-label="Re-plan from" className="h-9 w-40" min={month} max={`${month.slice(0, 8)}31`} value={fromDay} disabled={locked} onChange={(e) => setFromDay(e.target.value)} />
-                </label>
-                <span className="text-xs text-muted-foreground">
-                  {inputs.fromDay ? `Re-plan from ${inputs.fromDay}: ${inputs.done.length} visits already done are counted · ` : ''}List of {inputs.list_month?.slice(0, 7) ?? '—'} · {inputs.doctors.length} doctors · {inputs.doctors.reduce((a, d) => a + d.freq, 0)} visits · PM target {inputs.daily_target ?? 'not set'} a day · {inputs.own.length} past visits of his own
-                  {work?.dirty && ' · unsaved changes'}
-                </span>
-              </div>
-              {work ? (
-                <>
-                  <KpiCards s={work.summary} />
-                  <Notes s={work.summary} validation={work.validation} />
-                  <DaysTable s={work.summary} rows={work.rows} doctors={doctors} />
-                  <UnplacedCard s={work.summary} />
-                </>
-              ) : (
-                <Card><EmptyState icon={Sparkles} title={saved && !saved.summary ? 'The saved plan is from the old planner' : 'No plan yet'} description="Press Generate plan to build the plan from the list, his visit history and the open days." /></Card>
-              )}
+              <KpiCards s={work.summary} />
+              <Notes s={work.summary} validation={work.validation} />
+              <DaysTable s={work.summary} rows={work.rows} doctors={doctors} />
+              <UnplacedCard s={work.summary} />
             </>
+          ) : (
+            <Card><EmptyState icon={Sparkles} title={saved && !saved.summary ? 'The saved plan is from the old planner' : 'No plan yet'} description="Press Generate plan to build the plan from the list, his visit history and the open days." /></Card>
           )}
         </>
       )}

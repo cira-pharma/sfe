@@ -1,5 +1,5 @@
 import { patchSheetXml } from '../daily/dailyExport'
-import { dowName, type PlannerDoctor, type PlanRow, type PlanSummary } from './engine'
+import { dowName, type PlanDoctor, type PlanRow, type PlanSummary } from './engine'
 
 const GREEN = '1B5E42'
 const STRIP = 'C5E0B3'
@@ -16,7 +16,7 @@ const WIDTHS = [13, 8, 11, 24, 5, 34, 34, 18, 8, 60]
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`
 const isoDow = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay() || 7
 
-export interface PlanBook { rep: string; month: string; rows: PlanRow[]; doctors: Map<number, PlannerDoctor>; summary: PlanSummary; status: string }
+export interface PlanBook { rep: string; month: string; rows: PlanRow[]; doctors: Map<number, PlanDoctor>; summary: PlanSummary; status: string }
 
 /** The plan as a CIRA workbook: banner with the logo, one table of all days (start time of the day only), and a Summary sheet. */
 export async function downloadPlanWorkbook(book: PlanBook, logoUrl: string): Promise<void> {

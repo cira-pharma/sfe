@@ -1,5 +1,5 @@
 import { supabase } from '../supabase'
-import type { OtherVisit, PlannerInput, PlanRow, PlanSummary, Visit } from '../../features/planner/engine'
+import type { OtherVisit, PlanDoctor, PlannerInput, PlanRow, PlanSummary, Visit } from '../../features/planner/engine'
 import { fetchAll, rpc } from './core'
 
 type Raw = Record<string, unknown>
@@ -67,6 +67,23 @@ export async function fetchSavedPlan(rep: number, month: string): Promise<SavedP
       fixed: d.fixed === true, visit_no: Number(d.visit_no ?? 1), note: str(d.note),
     })),
   }
+}
+
+/** Name, account, brick and frequency of a saved plan's doctors, from the rep's latest list of the month or before (no visit history is read). */
+export async function fetchPlanDoctors(rep: number, month: string, doctorIds: number[]): Promise<PlanDoctor[]> {
+  const ids = [...new Set(doctorIds)]
+  const out = new Map<number, PlanDoctor>()
+  for (let i = 0; i < ids.length; i += 150) {
+    const rows = await fetchAll<Raw>('list_snapshot', 'doctor_id,month,freq,doctors(doctor_name,account_name),bricks(name)', ['month', 'doctor_id'],
+      (q) => q.eq('rep_id', rep).lte('month', month).in('doctor_id', ids.slice(i, i + 150)))
+    // Oldest month first, so the latest list wins.
+    for (const r of rows) {
+      const d = r.doctors as Raw | null
+      const id = Number(r.doctor_id)
+      out.set(id, { doctor_id: id, name: str(d?.doctor_name) ?? `Doctor #${id}`, account: str(d?.account_name), freq: Number(r.freq ?? 0), brick: str((r.bricks as Raw | null)?.name) })
+    }
+  }
+  return [...out.values()]
 }
 
 /** save_plan: returns the plan id, or null when the month's plan is already approved. */
