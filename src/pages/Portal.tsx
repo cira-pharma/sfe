@@ -1,21 +1,21 @@
+import '@fontsource-variable/alexandria'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Bell, Download, KeyRound, Loader2, LogOut, Plus, Send, Trash2, UserCog, Pencil } from 'lucide-react'
+import { Bell, Download, Loader2, LogOut, UserCog } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { downloadXlsxTables } from '../lib/xlsxExport'
 import { Button } from '../components/ui/button'
-import { Card, Input } from '../components/ui/misc'
+import { Card } from '../components/ui/misc'
 import { cn } from '../lib/utils'
-import {
-  changePin, codeSignIn, deleteItem, exportRows, listRequests, managerApproveRep, managerDecide, notificationsList,
-  notificationsRead, portalLookups, portalMe, sfeDecide, submitBatch, type ExportRow, type Lookups, type Notification, type PortalMe, type PortalRequest,
-} from '../features/portal/api'
-import { ACCOUNT_TYPES, GROUP_TYPES, KIND_LABEL, STATUS_LABEL, pinProblem } from '../features/portal/portalLogic'
-import { DoctorActionForm, Field, GroupForm, ItemForm, Modal } from '../features/portal/PortalForms'
-import { Accordion, ItemCard, ManagerActions, RequestTable, StatusCounts, rowCells } from '../features/portal/RequestList'
-import PlannerTab from '../features/portal/PlannerTab'
+import { codeSignIn, exportRows, notificationsList, notificationsRead, portalMe, sfeDecide, type ExportRow, type Notification, type PortalMe, type PortalRequest } from '../features/portal/api'
+import { KIND_LABEL, STATUS_LABEL } from '../features/portal/portalLogic'
+import { Accordion, RequestTable, StatusCounts, rowCells } from '../features/portal/RequestList'
+import ManagerView from '../features/portal/ManagerView'
+import RepView from '../features/portal/RepView'
+import { Logo } from '../features/portal/Shell'
+import { useRequests } from '../features/portal/useRequests'
+import { Block, ErrorBox, PButton, inputCls } from '../features/portal/ui'
 import { useAuth } from '../context/AuthContext'
 
-const LOGO = `${import.meta.env.BASE_URL}assets/cira-logo.png`
 const fail = (x: unknown) => window.alert((x as Error).message)
 
 function NotificationBell() {
@@ -49,58 +49,24 @@ function NotificationBell() {
   )
 }
 
-function ChangePin({ onDone }: { onDone: () => void }) {
-  const [cur, setCur] = useState('')
-  const [a, setA] = useState('')
-  const [b, setB] = useState('')
-  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null)
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    const p = pinProblem(a)
-    if (p) return setMsg({ ok: false, t: p })
-    if (a !== b) return setMsg({ ok: false, t: 'The two PINs do not match' })
-    const err = await changePin(cur, a)
-    if (err) return setMsg({ ok: false, t: err })
-    setMsg({ ok: true, t: 'PIN changed' })
-    setTimeout(onDone, 1200)
-  }
+/** SFE Team header (the rep and the manager use features/portal/Shell). */
+function AdminShell({ children }: { children: React.ReactNode }) {
   return (
-    <Card className="p-4">
-      <form onSubmit={submit} className="space-y-3">
-        <div className="font-medium">Change PIN</div>
-        <Field label="Current PIN"><Input type="password" inputMode="numeric" value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
-        <Field label="New PIN (4–12 digits)"><Input type="password" inputMode="numeric" value={a} onChange={(e) => setA(e.target.value)} /></Field>
-        <Field label="Repeat new PIN"><Input type="password" inputMode="numeric" value={b} onChange={(e) => setB(e.target.value)} /></Field>
-        {msg && <div className={cn('rounded-control px-3 py-2 text-sm', msg.ok ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger')}>{msg.t}</div>}
-        <Button type="submit" variant="primary">Save PIN</Button>
-      </form>
-    </Card>
-  )
-}
-
-function Shell({ me, children, wide }: { me: PortalMe; children: React.ReactNode; wide?: boolean }) {
-  const [pinOpen, setPinOpen] = useState(false)
-  return (
-    <div className={cn('min-h-screen', me.role === 'rep' ? 'brand-cira bg-background text-foreground' : 'bg-muted/30')}>
+    <div className="min-h-screen bg-muted/30">
       <header className="sticky top-0 z-20 border-b bg-card">
-        <div className={cn('mx-auto flex items-center justify-between gap-2 px-4 py-3', wide ? (me.role === 'rep' ? 'max-w-[1480px]' : 'max-w-6xl') : 'max-w-3xl')}>
-          {me.role === 'rep' && <span className="shrink-0 rounded-control bg-white p-1"><img src={LOGO} alt="Cira Pharma" className="h-10 w-10 object-contain" /></span>}
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-semibold">{me.role === 'rep' ? 'Rep Portal' : 'CIRA · List Updates'}</div>
-            <div className="truncate text-xs text-muted-foreground">{me.name}{me.line ? ` · ${me.line}` : ''}{me.box ? ` · ${me.box}` : ''}</div>
+            <div className="truncate text-sm font-semibold">CIRA · List Updates</div>
+            <div className="truncate text-xs text-muted-foreground">SFE Team</div>
           </div>
           <div className="flex gap-1">
             <NotificationBell />
-            {me.role !== 'admin' && <Button size="sm" onClick={() => setPinOpen((v) => !v)}><KeyRound className="h-4 w-4" aria-hidden /> PIN</Button>}
-            {me.role === 'admin' && <Button size="sm" onClick={() => { window.location.hash = '#/' }}><UserCog className="h-4 w-4" aria-hidden /> Hub</Button>}
+            <Button size="sm" onClick={() => { window.location.hash = '#/' }}><UserCog className="h-4 w-4" aria-hidden /> Hub</Button>
             <Button size="sm" onClick={() => void supabase.auth.signOut()} aria-label="Log out"><LogOut className="h-4 w-4" aria-hidden /></Button>
           </div>
         </div>
       </header>
-      <main className={cn('mx-auto space-y-4 px-4 py-5', wide ? (me.role === 'rep' ? 'max-w-[1480px]' : 'max-w-6xl') : 'max-w-3xl')}>
-        {pinOpen && <ChangePin onDone={() => setPinOpen(false)} />}
-        {children}
-      </main>
+      <main className="mx-auto max-w-6xl space-y-4 px-4 py-5">{children}</main>
     </div>
   )
 }
@@ -117,210 +83,20 @@ function PortalLogin() {
     setBusy(false)
   }
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
-      <Card className="w-full max-w-sm space-y-4 p-6">
-        <div>
-          <h1 className="text-xl font-semibold">List Updates</h1>
-          <p className="text-sm text-muted-foreground">Sign in with your employee code and PIN.</p>
-        </div>
-        <form onSubmit={submit} className="space-y-4">
-          <Field label="Employee code"><Input required autoComplete="username" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
-          <Field label="PIN"><Input required type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
-          {err && <div role="alert" className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{err}</div>}
-          <Button type="submit" variant="primary" className="w-full" disabled={busy}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Sign in
-          </Button>
+    <div className="brand-cira flex min-h-screen items-center justify-center bg-brand p-4 text-[15px] text-foreground">
+      <div className="w-full max-w-sm rounded-[22px] bg-card p-6 shadow-pop">
+        <Logo className="h-16 w-16 border" />
+        <h1 className="mt-4 text-2xl font-semibold tracking-tight">Rep Portal</h1>
+        <p className="mt-1 text-muted-foreground">Sign in with your employee code and PIN.</p>
+        <form onSubmit={submit}>
+          <Block label="Employee code" htmlFor="p-code"><input id="p-code" required autoComplete="username" autoCapitalize="characters" className={inputCls} value={code} onChange={(e) => setCode(e.target.value)} /></Block>
+          <Block label="PIN" htmlFor="p-pin"><input id="p-pin" required type="password" inputMode="numeric" autoComplete="current-password" className={inputCls} value={pin} onChange={(e) => setPin(e.target.value)} /></Block>
+          <ErrorBox text={err} />
+          <PButton type="submit" kind="primary" className="mt-6 w-full" disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Sign in</PButton>
         </form>
-        <a href="#/login" className="block text-center text-xs text-muted-foreground underline">SFE Team sign-in (email)</a>
-      </Card>
+        <a href="#/login" className="mt-3 block py-2 text-center text-13 text-muted-foreground underline">SFE Team sign-in (email)</a>
+      </div>
     </div>
-  )
-}
-
-function Tabs<T extends string>({ items, value, onChange }: { items: [T, string][]; value: T; onChange: (v: T) => void }) {
-  return (
-    <div className="flex gap-1 overflow-x-auto rounded-control bg-muted p-1">
-      {items.map(([k, l]) => (
-        <button key={k} type="button" onClick={() => onChange(k)}
-          className={cn('flex-1 whitespace-nowrap rounded-control px-3 py-2 text-sm font-medium', value === k ? 'bg-card shadow-card' : 'text-muted-foreground')}>
-          {l}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function useRequests() {
-  const [rows, setRows] = useState<PortalRequest[] | null>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const reload = useCallback(() => { listRequests().then(setRows).catch((x) => setErr((x as Error).message)) }, [])
-  useEffect(() => { reload() }, [reload])
-  return { rows, err, reload }
-}
-
-/* ---------------------------------- REP ---------------------------------- */
-
-type RepTab = 'planner' | 'accounts' | 'doctors' | 'mine'
-
-function RepView({ me, onWide }: { me: PortalMe; onWide: (wide: boolean) => void }) {
-  const [tab, setTab] = useState<RepTab>('planner')
-  useEffect(() => { onWide(tab === 'planner') }, [tab, onWide])
-  const [type, setType] = useState(ACCOUNT_TYPES[0])
-  const [lookups, setLookups] = useState<Lookups | null>(null)
-  const { rows, reload } = useRequests()
-  const [modal, setModal] = useState<null | { kind: 'add' | 'deactivate' | 'edit'; item?: PortalRequest; type?: string }>(null)
-  useEffect(() => { portalLookups().then(setLookups).catch(() => undefined) }, [])
-
-  const all = useMemo(() => rows ?? [], [rows])
-  const sendable = all.filter((r) => r.status === 'draft' || (r.status === 'edit_requested' && r.updated_at > (r.decided_at ?? '')))
-  const submitAll = async () => {
-    if (!window.confirm(`Send ${sendable.length} item(s) for review?`)) return
-    try { await submitBatch(); reload() } catch (x) { fail(x) }
-  }
-  const del = async (r: PortalRequest) => {
-    if (!window.confirm('Delete this item?')) return
-    try { await deleteItem(r.id); reload() } catch (x) { fail(x) }
-  }
-  const itemActions = (r: PortalRequest) => (r.status === 'draft' || r.status === 'edit_requested') ? (
-    <>
-      <Button size="sm" onClick={() => setModal({ kind: r.kind, item: r, type: r.account_type ?? undefined })}><Pencil className="h-3.5 w-3.5" aria-hidden /> Edit</Button>
-      <Button size="sm" onClick={() => void del(r)}><Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete</Button>
-    </>
-  ) : undefined
-
-  const groups = useMemo(() => {
-    const m = new Map<string, PortalRequest[]>()
-    for (const r of all) {
-      const k = r.status === 'draft' ? 'Drafts (not sent yet)' : r.month ? new Date(r.month + 'T00:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'Sent'
-      m.set(k, [...(m.get(k) ?? []), r])
-    }
-    return [...m.entries()]
-  }, [all])
-
-  if (!me.box) return <Card className="p-6 text-sm">You are not assigned to a box yet. Contact SFE Team.</Card>
-  const typeItems = all.filter((r) => r.kind === 'add' && r.account_type === type)
-  return (
-    <>
-      <Tabs value={tab} onChange={setTab} items={[['planner', 'My plan'], ['accounts', 'Accounts'], ['doctors', 'Existing doctors'], ['mine', `My requests${rows ? ` (${all.length})` : ''}`]]} />
-      {sendable.length > 0 && tab !== 'planner' && (
-        <div className="flex items-center justify-between gap-2 rounded-card border border-primary/40 bg-accent/40 px-3 py-2">
-          <span className="text-sm">{sendable.length} item(s) ready to send{me.manager ? ` to ${me.manager}` : ' to SFE Team'}</span>
-          <Button variant="primary" size="sm" onClick={() => void submitAll()}><Send className="h-3.5 w-3.5" aria-hidden /> Submit all</Button>
-        </div>
-      )}
-      {tab === 'planner' ? <PlannerTab /> : !lookups ? <Loader2 className="mx-auto h-5 w-5 animate-spin" aria-label="Loading" /> : tab === 'accounts' ? (
-        <>
-          <div className="flex gap-1 overflow-x-auto pb-1">
-            {ACCOUNT_TYPES.map((t) => (
-              <button key={t} type="button" onClick={() => setType(t)}
-                className={cn('whitespace-nowrap rounded-full border px-3 py-1.5 text-sm', type === t ? 'border-primary bg-primary text-primary-foreground' : 'bg-card')}>
-                {t} <span className="opacity-70">{all.filter((r) => r.kind === 'add' && r.account_type === t).length}</span>
-              </button>
-            ))}
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <button type="button" onClick={() => setModal({ kind: 'add', type })}
-              className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-card border-2 border-dashed text-muted-foreground hover:border-primary hover:text-primary">
-              <Plus className="h-7 w-7" aria-hidden /><span className="text-sm font-medium">Add {type}</span>
-            </button>
-            {typeItems.map((r) => <ItemCard key={r.id} r={r} compact actions={itemActions(r)} />)}
-          </div>
-        </>
-      ) : tab === 'doctors' ? (
-        <Card className="space-y-3 p-4">
-          <p className="text-sm text-muted-foreground">Pick a doctor from your own list.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Button onClick={() => setModal({ kind: 'deactivate' })}>Deactivate a doctor</Button>
-            <Button onClick={() => setModal({ kind: 'edit' })}>Edit a doctor's data</Button>
-          </div>
-        </Card>
-      ) : (
-        <div className="space-y-4">
-          {groups.map(([g, list]) => (
-            <section key={g} className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{g}</h3><StatusCounts rows={list} /></div>
-              <ul className="space-y-2">{list.map((r) => <ItemCard key={r.id} r={r} actions={itemActions(r)} />)}</ul>
-            </section>
-          ))}
-          {all.length === 0 && <Card className="p-6 text-center text-sm text-muted-foreground">No requests yet</Card>}
-        </div>
-      )}
-      {modal && lookups && (
-        <Modal title={`${modal.item ? 'Edit' : 'New'} · ${modal.kind === 'add' ? (modal.type ?? '') : KIND_LABEL[modal.kind]}`} onClose={() => setModal(null)}>
-          {modal.kind === 'add'
-            ? (GROUP_TYPES.includes(modal.type ?? type)
-              ? <GroupForm me={me} lookups={lookups} accountType={modal.type ?? type} item={modal.item} onSaved={reload} onClose={() => setModal(null)} />
-              : <ItemForm me={me} lookups={lookups} accountType={modal.type ?? type} item={modal.item} onSaved={reload} onClose={() => setModal(null)} />)
-            : <DoctorActionForm kind={modal.kind} me={me} lookups={lookups} item={modal.item} onSaved={reload} onClose={() => setModal(null)} />}
-        </Modal>
-      )}
-    </>
-  )
-}
-
-/* -------------------------------- MANAGER -------------------------------- */
-
-function ManagerView() {
-  const { rows, err, reload } = useRequests()
-  const [tab, setTab] = useState<'review' | 'history'>('review')
-  const [sel, setSel] = useState<Set<number>>(new Set())
-  const all = useMemo(() => rows ?? [], [rows])
-  const pending = useMemo(() => all.filter((r) => r.status === 'under_manager'), [all])
-  /** rep -> request type (Clinics, Hospitals, Deactivate …) -> rows */
-  const byRep = useMemo(() => {
-    const m = new Map<number, Map<string, PortalRequest[]>>()
-    for (const r of pending) {
-      const t = m.get(r.rep_id) ?? new Map<string, PortalRequest[]>()
-      const c = category(r)
-      t.set(c, [...(t.get(c) ?? []), r])
-      m.set(r.rep_id, t)
-    }
-    return [...m.entries()]
-  }, [pending])
-  const toggle = (ids: number[], on: boolean) => setSel((p) => { const n = new Set(p); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n })
-  const picked = [...sel].filter((i) => pending.some((r) => r.id === i))
-  const bulk = async (a: 'approve' | 'reject' | 'edit', reason: string) => {
-    try { for (const id of picked) await managerDecide(id, a, reason); setSel(new Set()); reload() } catch (x) { fail(x); reload() }
-  }
-  const repRows = (id: number) => pending.filter((r) => r.rep_id === id)
-  return (
-    <>
-      <Tabs value={tab} onChange={setTab} items={[['review', `To review (${pending.length})`], ['history', 'History']]} />
-      {err && <div className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{err}</div>}
-      {tab === 'review' ? (
-        <div className="space-y-2">
-          {picked.length > 0 && (
-            <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-card border border-primary bg-card px-3 py-2 shadow-lg">
-              <span className="text-sm font-medium">{picked.length} selected</span>
-              <ManagerActions onDecide={bulk} />
-              <Button size="sm" onClick={() => setSel(new Set())}>Clear</Button>
-            </div>
-          )}
-          {byRep.map(([repId, types]) => {
-            const list = repRows(repId)
-            return (
-              <Accordion key={repId} title={`${list[0].rep_name} (${list[0].rep_code})`} sub={`${list.length} item(s) waiting · ${list[0].box ?? ''}`} defaultOpen={byRep.length === 1}
-                right={<Button size="sm" variant="primary" onClick={async () => { if (window.confirm(`Approve all ${list.length} items of ${list[0].rep_name}?`)) { try { await managerApproveRep(repId); setSel(new Set()); reload() } catch (x) { fail(x) } } }}>Approve all</Button>}>
-                <div className="space-y-2">
-                  {[...types.entries()].map(([cat, rs]) => (
-                    <Accordion key={cat} title={cat} sub={`${rs.length} item(s)`}
-                      right={<Button size="sm" onClick={() => toggle(rs.map((r) => r.id), !rs.every((r) => sel.has(r.id)))}>Select all</Button>}>
-                      <RequestTable rows={rs} selected={sel} onToggle={toggle} canSelect={() => true} />
-                    </Accordion>
-                  ))}
-                </div>
-              </Accordion>
-            )
-          })}
-          {pending.length === 0 && <Card className="p-8 text-center text-sm text-muted-foreground">Nothing waiting for your review</Card>}
-        </div>
-      ) : (
-        <>
-          <StatusCounts rows={all.filter((r) => r.status !== 'under_manager')} />
-          <ul className="space-y-2">{all.filter((r) => r.status !== 'under_manager').map((r) => <ItemCard key={r.id} r={r} showRep />)}</ul>
-        </>
-      )}
-    </>
   )
 }
 
@@ -472,7 +248,6 @@ function SfeView() {
 export default function Portal() {
   const { session, loading } = useAuth()
   const [me, setMe] = useState<PortalMe | null | undefined>(undefined)
-  const [repWide, setRepWide] = useState(false)
   const uid = session?.user.id
   useEffect(() => {
     if (!uid) { setMe(undefined); return }
@@ -491,11 +266,7 @@ export default function Portal() {
       </div>
     )
   }
-  return (
-    <Shell me={me} wide={me.role === 'admin' || (me.role === 'rep' && repWide)}>
-      {me.role === 'rep' && <RepView me={me} onWide={setRepWide} />}
-      {me.role === 'dm' && <ManagerView />}
-      {me.role === 'admin' && <SfeView />}
-    </Shell>
-  )
+  if (me.role === 'rep') return <RepView me={me} />
+  if (me.role === 'dm') return <ManagerView me={me} />
+  return <AdminShell><SfeView /></AdminShell>
 }

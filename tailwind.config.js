@@ -7,6 +7,7 @@ export default {
     extend: {
       fontFamily: {
         sans: ['"Inter Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        portal: ['"Alexandria Variable"', '"Inter Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         display: ['"Manrope Variable"', '"Inter Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono Variable"', 'ui-monospace', 'monospace'],
       },
@@ -22,6 +23,8 @@ export default {
         info: c('info'), 'info-soft': c('info-soft'),
         sidebar: c('sidebar'), 'sidebar-2': c('sidebar-2'), 'sidebar-fg': c('sidebar-fg'), 'sidebar-muted': c('sidebar-muted'),
         'sidebar-border': c('sidebar-border'), 'sidebar-hover': c('sidebar-hover'),
+        // Rep Portal (only inside .brand-cira)
+        brand: c('brand'), 'brand-2': c('brand-2'), 'brand-red': c('brand-red'), returned: c('returned'), 'returned-soft': c('returned-soft'),
         sec: 'hsl(var(--sec, var(--sec-default)) / <alpha-value>)',
       },
       borderRadius: { card: '14px', control: '10px' },
@@ -31,6 +34,7 @@ export default {
         'fade-in': { from: { opacity: '0', transform: 'translateY(4px)' }, to: { opacity: '1', transform: 'none' } },
         'pop-in': { from: { opacity: '0', transform: 'scale(.97)' }, to: { opacity: '1', transform: 'none' } },
         'slide-left': { from: { transform: 'translateX(-100%)' }, to: { transform: 'none' } },
+        'sheet-in': { from: { transform: 'translateX(36px)', opacity: '.4' }, to: { transform: 'none', opacity: '1' } },
         shimmer: { '100%': { transform: 'translateX(100%)' } },
         'fade-up': { from: { opacity: '0', transform: 'translateY(10px)' }, to: { opacity: '1', transform: 'none' } },
         'slide-in': { from: { opacity: '0', transform: 'translateX(-8px)' }, to: { opacity: '1', transform: 'none' } },
@@ -40,7 +44,7 @@ export default {
       },
       animation: {
         'fade-in': 'fade-in .15s ease-out', 'pop-in': 'pop-in .12s ease-out',
-        'slide-left': 'slide-left .2s ease-out',
+        'slide-left': 'slide-left .2s ease-out', 'sheet-in': 'sheet-in .2s ease-out',
         'fade-up': 'fade-up .45s cubic-bezier(.2,.7,.2,1) both', 'slide-in': 'slide-in .3s ease-out both',
         'glow-pulse': 'glow-pulse 2.4s ease-in-out infinite', float: 'float 5s ease-in-out infinite', 'grad-pan': 'grad-pan 6s linear infinite',
       },

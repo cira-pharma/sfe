@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { loginEmail, pinToPassword, hasTitlePrefix, pinProblem, cleanName, normName, nameProblem, phoneProblem, addressProblem, normPhone, fieldMap, countByStatus, composeAccountName } from '../src/features/portal/portalLogic.ts'
+import { loginEmail, pinToPassword, hasTitlePrefix, pinProblem, cleanName, normName, nameProblem, phoneProblem, addressProblem, normPhone, fieldMap, countByStatus, composeAccountName, buildSteps, shownStatus, rejectedBySfe } from '../src/features/portal/portalLogic.ts'
 
 assert.equal(loginEmail('rep', ' 1C0813 '), 'rep-1c0813@portal.cira.app')
 assert.equal(loginEmail('dm', 'M-12'), 'dm-m12@portal.cira.app')
@@ -42,4 +42,27 @@ assert.equal(composeAccountName('Hospitals', '', 'المطرية', 'name', ''), 
 assert.equal(composeAccountName('Hospitals', '', 'المطرية', 'clinic', 'الباطنة'), 'عيادة الباطنة مستشفى المطرية')
 assert.equal(composeAccountName('AM Center', 'تعاقد', 'المطرية', 'clinic', 'جراحة تجميل'), 'عيادة جراحة تجميل تعاقد المطرية')
 assert.equal(composeAccountName('AM Center', 'مركز', '', 'name', ''), '')
+// the road of a request (rep and manager detail panel)
+{
+  const h = (from_status, to_status, by_name, d) => ({ from_status, to_status, by_name, created_at: `2026-12-${d}T10:00:00Z`, reason: null })
+  const r = (status, sfe_note = null) => ({ status, sfe_note, manager_name: 'Mona' })
+  const st = (...a) => buildSteps(...a).map((x) => `${x.state}:${x.label}`)
+  const sent = [h(null, 'draft', 'Ali', '01'), h('draft', 'under_manager', 'Ali', '02')]
+  assert.equal(shownStatus('in_progress'), 'under_sfe')
+  assert.deepEqual(st(r('draft'), sent.slice(0, 1))[0], 'now:Not sent yet')
+  assert.deepEqual(st(r('under_manager'), sent), ['done:Sent by Ali', 'now:Under Manager Review', 'todo:Under SFE Review', 'todo:Completed'])
+  const ok = [...sent, h('under_manager', 'under_sfe', 'Mona', '03')]
+  assert.deepEqual(st(r('in_progress'), [...ok, h('under_sfe', 'in_progress', 'SFE Team', '04')]), ['done:Sent by Ali', 'done:Approved by Mona', 'now:Under SFE Review', 'todo:Completed'])
+  const done = buildSteps(r('completed'), [...ok, h('under_sfe', 'completed', 'SFE Team', '05')])
+  assert.deepEqual(done.map((x) => x.state), ['done', 'done', 'done', 'done'])
+  assert.equal(done[3].detail, 'Done in the CRM on 5 Dec')
+  assert.deepEqual(st(r('rejected'), [...sent, h('under_manager', 'rejected', 'Mona', '03')]), ['done:Sent by Ali', 'no:Rejected by Mona'])
+  assert.ok(rejectedBySfe(r('rejected', 'exists')))
+  assert.deepEqual(st(r('rejected', 'exists'), [...ok, h('under_sfe', 'rejected', 'SFE Team', '04')]), ['done:Sent by Ali', 'done:Approved by Mona', 'no:Rejected by SFE Team'])
+  // an undone approval counts for nothing
+  assert.deepEqual(st(r('under_manager'), [...ok, h('under_sfe', 'under_manager', 'Mona', '03')])[1], 'now:Under Manager Review')
+  // vacant box: no manager step
+  assert.deepEqual(st(r('under_sfe'), [sent[0], h('draft', 'under_sfe', 'Ali', '02')]), ['done:Sent by Ali', 'now:Under SFE Review', 'todo:Completed'])
+}
+
 console.log('portal ok')

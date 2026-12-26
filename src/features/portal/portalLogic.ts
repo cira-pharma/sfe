@@ -70,9 +70,9 @@ export const KIND_LABEL: Record<PortalKind, string> = { add: 'New account', deac
 export type PortalStatus = 'draft' | 'under_manager' | 'edit_requested' | 'under_sfe' | 'in_progress' | 'completed' | 'rejected'
 export const STATUS_LABEL: Record<PortalStatus, string> = {
   draft: 'Draft',
-  under_manager: 'Under Review (Manager)',
+  under_manager: 'Under Manager Review',
   edit_requested: 'Edit Requested',
-  under_sfe: 'Under Review (SFE)',
+  under_sfe: 'Under SFE Review',
   in_progress: 'In Progress',
   completed: 'Completed',
   rejected: 'Rejected',
@@ -109,4 +109,58 @@ export function composeAccountName(type: string, prefix: string, base: string, m
   if (!b) return ''
   const acc = `${type === 'Hospitals' ? 'مستشفى' : prefix} ${b}`
   return mode === 'clinic' && dept ? `عيادة ${dept} ${acc}` : acc
+}
+
+/* ------------------------------ redesigned portal ------------------------------ */
+
+/** The four statuses shown as cards. "In progress" is an SFE Team step: reps and managers see it as Under SFE Review. */
+export const MAIN_STATUSES = ['under_manager', 'under_sfe', 'completed', 'rejected'] as const
+export type MainStatus = (typeof MAIN_STATUSES)[number]
+export function shownStatus(s: PortalStatus): Exclude<PortalStatus, 'in_progress'> {
+  return s === 'in_progress' ? 'under_sfe' : s
+}
+
+export const TYPE_ONE: Record<string, string> = {
+  Clinics: 'clinic', 'Poly Clinics': 'poly clinic', Hospitals: 'hospital', 'AM Center': 'AM center', Pharmacy: 'pharmacy', Distributors: 'distributor',
+}
+
+const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo', ...o })
+export const dayText = (iso: string) => fmt(iso, { day: 'numeric', month: 'short' })
+export const monthText = (iso: string) => fmt(iso, { month: 'long', year: 'numeric' })
+
+/** Rejected by SFE keeps its reason in sfe_note, rejected by the manager in decision_note. */
+export const rejectedBySfe = (r: { status: string; sfe_note: string | null }) => r.status === 'rejected' && !!r.sfe_note
+
+export type StepState = 'done' | 'now' | 'no' | 'back' | 'todo'
+export interface Step { label: string; detail: string; state: StepState }
+interface HistLike { created_at: string; from_status: string | null; to_status: string; by_name: string | null; reason?: string | null }
+
+/** The road of one request, from its status and its log (oldest first). */
+export function buildSteps(r: { status: PortalStatus; sfe_note: string | null; manager_name: string | null }, hist: HistLike[]): Step[] {
+  const last = (rows: HistLike[], f: (h: HistLike) => boolean) => [...rows].reverse().find(f)
+  const s = shownStatus(r.status)
+  const sent = last(hist, (h) => (h.from_status === 'draft' || h.from_status === 'edit_requested') && (h.to_status === 'under_manager' || h.to_status === 'under_sfe'))
+  const at = (h?: HistLike) => (h ? dayText(h.created_at) : '')
+  const by = (h?: HistLike, d = 'the manager') => h?.by_name || d
+  const steps: Step[] = [s === 'draft'
+    ? { label: 'Not sent yet', detail: 'Send it when you are ready', state: 'now' }
+    : { label: sent?.by_name ? `Sent by ${sent.by_name}` : 'Sent', detail: at(sent), state: 'done' }]
+  const bySfe = rejectedBySfe(r)
+  const skipped = sent?.to_status === 'under_sfe'
+  if (!skipped) {
+    // an undone decision goes back to under_manager: only what happened after that counts
+    const from = hist.reduce((k, h, i) => (h.to_status === 'under_manager' ? i : k), -1)
+    const mgr = last(hist.slice(from + 1), (h) => h.from_status === 'under_manager')
+    if (s === 'edit_requested') steps.push({ label: `Returned by ${by(mgr)}`, detail: at(mgr), state: 'back' })
+    else if (s === 'rejected' && !bySfe) steps.push({ label: `Rejected by ${by(mgr)}`, detail: at(mgr), state: 'no' })
+    else if (s === 'under_sfe' || s === 'completed' || bySfe) steps.push({ label: `Approved by ${by(mgr)}`, detail: at(mgr), state: 'done' })
+    else steps.push({ label: STATUS_LABEL.under_manager, detail: s === 'under_manager' && r.manager_name ? `Waiting for ${r.manager_name}` : '', state: s === 'under_manager' ? 'now' : 'todo' })
+  }
+  if (s === 'rejected' && !bySfe) return steps
+  const end = last(hist, (h) => h.from_status === 'under_sfe' || h.from_status === 'in_progress')
+  if (bySfe) return [...steps, { label: 'Rejected by SFE Team', detail: at(end), state: 'no' }]
+  steps.push(s === 'completed' ? { label: 'Checked by SFE Team', detail: at(end), state: 'done' }
+    : { label: STATUS_LABEL.under_sfe, detail: s === 'under_sfe' ? 'The SFE Team is adding it to the CRM' : '', state: s === 'under_sfe' ? 'now' : 'todo' })
+  steps.push({ label: 'Completed', detail: s === 'completed' ? `Done in the CRM${end ? ` on ${at(end)}` : ''}` : 'You get a notification', state: s === 'completed' ? 'done' : 'todo' })
+  return steps
 }

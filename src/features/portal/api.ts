@@ -42,11 +42,16 @@ export const myDoctors = (q: string, f: { type?: string; territory?: string; bri
   rpc<MyDoctor[]>('portal_my_doctors', { p_q: q, p_type: f.type ?? '', p_territory: f.territory ?? '', p_brick: f.brick ?? '' })
 export const saveItem = (p: Record<string, unknown>) => rpc<number>('portal_save_item', { p })
 export const deleteItem = (id: number) => rpc<void>('portal_delete_item', { p_id: id })
-export const submitBatch = () => rpc<number>('portal_submit_batch')
+export const submitItems = (ids: number[]) => rpc<number>('portal_submit_items', { p_ids: ids })
 export const listRequests = (status: string | null = null) => rpc<PortalRequest[]>('portal_requests_list', { p_status: status })
 export const statusHistory = (id: number) => rpc<HistoryRow[]>('portal_status_history', { p_id: id })
-export const managerDecide = (id: number, action: 'approve' | 'reject' | 'edit', reason: string) => rpc<void>('portal_manager_decide', { p_id: id, p_action: action, p_reason: reason })
-export const managerApproveRep = (repId: number) => rpc<number>('portal_manager_approve_rep', { p_rep: repId })
+export type Decision = 'approve' | 'reject' | 'edit'
+/** Returns the ids really decided (items decided meanwhile are skipped). */
+export const managerDecide = (ids: number[], action: Decision, reason = '') => rpc<number[]>('portal_manager_decide_many', { p_ids: ids, p_action: action, p_reason: reason })
+/** Only for 10 minutes and only while nobody touched the request since. */
+export const managerUndo = (ids: number[]) => rpc<number>('portal_manager_undo', { p_ids: ids })
+export interface DupHint { request_id: number; match_name: string; match_account: string | null; source: 'list' | 'request' }
+export const managerDups = () => rpc<DupHint[]>('portal_manager_dups')
 export const sfeDecide = (ids: number[], action: 'progress' | 'complete' | 'reject', reason: string) => rpc<number>('portal_sfe_decide', { p_ids: ids, p_action: action, p_reason: reason })
 export const exportRows = (ids: number[]) => rpc<ExportRow[]>('portal_export_rows', { p_ids: ids })
 export const notificationsList = () => rpc<Notification[]>('portal_notifications_list')

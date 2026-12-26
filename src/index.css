@@ -122,8 +122,12 @@
 .brand-cira {
   --background: 138 20% 96%; --foreground: 146 42% 11%; --muted: 140 18% 92%; --muted-foreground: 147 10% 36%; --border: 140 16% 86%;
   --primary: 145 84% 27%; --primary-foreground: 0 0% 100%; --ring: 145 70% 40%; --accent: 142 42% 91%; --accent-foreground: 146 80% 17%; --sec-default: 145 84% 27%;
+  --brand: 146 82% 17%; --brand-2: 146 62% 24%; --brand-red: 356 96% 46%; --returned: 270 42% 42%; --returned-soft: 268 58% 94%;
+  font-family: 'Alexandria Variable', 'Inter Variable', system-ui, sans-serif;
 }
+.brand-cira :is(h1, h2, h3) { font-family: inherit; }
 [data-theme='dark'] .brand-cira {
   --background: 150 22% 7%; --foreground: 140 15% 93%; --card: 150 18% 11%; --popover: 150 18% 13%; --muted: 150 14% 16%; --muted-foreground: 145 9% 67%; --border: 150 13% 21%;
   --primary: 144 50% 52%; --primary-foreground: 150 40% 7%; --ring: 144 50% 55%; --accent: 146 38% 17%; --accent-foreground: 142 50% 82%; --sec-default: 144 50% 52%;
+  --brand: 148 55% 12%; --brand-2: 147 42% 19%; --brand-red: 356 78% 48%; --returned: 270 70% 80%; --returned-soft: 268 28% 20%;
 }

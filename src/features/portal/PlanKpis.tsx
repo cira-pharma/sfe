@@ -5,7 +5,7 @@ import { Card } from '../../components/ui/misc'
 import { cn } from '../../lib/utils'
 import { dowName, RULES, type PlanKpi } from '../planner/engine'
 import { dayLabel, isNewWeekday, isoDow, MOVE_REASONS, REMOVE_REASONS, type EditContext, type EditItem } from '../planner/editPlan'
-import { Modal } from './PortalForms'
+import { Modal } from './ui'
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`
 const points = (x: number) => Math.round(x * 1000)

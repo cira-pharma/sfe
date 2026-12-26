@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/button'
 import { cn } from '../../lib/utils'
 import { checkMove, dayLabel, dayView, dowList, gainOf, isoDow, type EditContext, type EditItem, type MoveLevel } from '../planner/editPlan'
 import { dowName } from '../planner/engine'
-import { Modal } from './PortalForms'
+import { Modal } from './ui'
 
 const TRAY = 'tray'
 const WEEK = [6, 7, 1, 2, 3] // Saturday to Wednesday: the evenings with PM visits
