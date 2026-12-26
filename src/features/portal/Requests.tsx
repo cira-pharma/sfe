@@ -67,57 +67,60 @@ export function StatusCards({ rows, hints, value, onPick, className }: { rows: P
 type Pick = Exclude<PortalStatus, 'in_progress'> | ''
 const countText = (n: number) => `${n} ${n === 1 ? 'request' : 'requests'} sent`
 
-/** One account type: its totals (tap a total to see only those requests) and its requests under it. */
-function TypeGroup({ type, rows, startOpen, startPick = '', limit, showRep, onOpen }: {
-  type: string; rows: PortalRequest[]; startOpen: boolean; startPick?: Pick; limit: number; showRep?: boolean; onOpen: (r: PortalRequest) => void
+/** The coloured title row of a group: tap it to open or close the requests under it. */
+export function GroupBar({ type, sub, open, onToggle, children }: { type: string; sub: string; open: boolean; onToggle: () => void; children?: ReactNode }) {
+  const Icon = type === DEACTIVATION ? UserMinus : TYPE_ICON[type] ?? Stethoscope
+  return (
+    <div className="gap-4 bg-brand p-3 text-white md:px-[18px] lg:flex lg:items-center">
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-11 w-full items-center gap-3 text-start lg:w-auto lg:flex-1">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-brand-2"><Icon className="h-5 w-5" aria-hidden /></span>
+        <span className="min-w-0 flex-1"><b className="block text-lg font-semibold leading-tight">{type}</b><span className="tnum text-sm text-white/80">{sub}</span></span>
+        <ChevronDown className={cn('h-5 w-5 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden />
+      </button>
+      {children}
+    </div>
+  )
+}
+
+/** One group: its totals (tap a total to see only those requests, tap it again for all) and its requests under it. */
+function TypeGroup({ type, rows, startOpen, startPick = '', showRep, onOpen }: {
+  type: string; rows: PortalRequest[]; startOpen: boolean; startPick?: Pick; showRep?: boolean; onOpen: (r: PortalRequest) => void
 }) {
   const [open, setOpen] = useState(startOpen)
   const [pick, setPick] = useState<Pick>(startPick)
-  const [full, setFull] = useState(false)
-  const Icon = type === DEACTIVATION ? UserMinus : TYPE_ICON[type] ?? Stethoscope
   const t = totals(rows)
   const list = pick ? rows.filter((r) => shownStatus(r.status) === pick) : rows
-  const seen = full ? list : list.slice(0, limit)
-  const choose = (s: Pick) => { setPick(open && pick === s ? '' : s); setOpen(true); setFull(false) }
+  const choose = (s: Pick) => { setPick(open && pick === s ? '' : s); setOpen(true) }
+  // the title row always opens the whole group
+  const toggle = () => { setOpen(!open); setPick('') }
   const extra = ([['edit_requested', showRep ? 'Returned to rep' : 'Returned to you'], ['draft', 'Not sent yet']] as const).filter(([k]) => t[k] > 0)
   return (
     <section aria-label={type} className="overflow-hidden rounded-[18px] border bg-card">
-      <div className="gap-4 p-3.5 md:px-[18px] lg:flex lg:items-center">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center gap-3 text-start lg:w-auto lg:flex-1">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-accent text-primary"><Icon className="h-5 w-5" aria-hidden /></span>
-          <span className="min-w-0 flex-1"><b className="block text-lg font-semibold leading-tight">{type}</b><span className="tnum text-sm text-muted-foreground">{countText(t.sent)}</span></span>
-          <ChevronDown className={cn('h-5 w-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} aria-hidden />
-        </button>
+      <GroupBar type={type} sub={countText(t.sent)} open={open} onToggle={toggle}>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:mt-0 lg:w-[660px]">
           {MAIN_STATUSES.map((s) => (
-            <button key={s} type="button" aria-pressed={pick === s} disabled={!t[s]} onClick={() => choose(s)}
-              className={cn('flex min-h-11 items-center gap-2 rounded-xl border-2 px-2.5 py-1 text-start transition-colors', pick === s ? LOOK[s].on : 'border-transparent bg-muted/50 enabled:hover:border-border')}>
-              <b className={cn('tnum text-xl font-semibold', t[s] ? LOOK[s].text : 'text-muted-foreground')}>{t[s]}</b>
-              <span className={cn('text-13 font-medium leading-tight', !t[s] && 'text-muted-foreground')}>{STATUS_LABEL[s]}</span>
+            <button key={s} type="button" aria-pressed={open && pick === s} disabled={!t[s]} onClick={() => choose(s)}
+              className={cn('flex min-h-11 items-center gap-2 rounded-xl border-2 px-2.5 py-1 text-start transition-colors', !t[s] ? 'border-transparent bg-white/10 text-white/75' : open && pick === s ? cn(LOOK[s].on, 'text-foreground') : 'border-transparent bg-card text-foreground hover:bg-card/90')}>
+              <b className={cn('tnum text-xl font-semibold', t[s] > 0 && LOOK[s].text)}>{t[s]}</b>
+              <span className="text-13 font-medium leading-tight">{STATUS_LABEL[s]}</span>
             </button>
           ))}
         </div>
-      </div>
+      </GroupBar>
       {open && (
-        <div className="border-t">
-          {(extra.length > 0 || pick) && (
-            <div className="flex flex-wrap items-center gap-2 border-b px-3.5 py-2.5 md:px-[18px]">
-              {extra.map(([k, l]) => <Chip key={k} on={pick === k} onClick={() => choose(k)}>{l}: {t[k]}</Chip>)}
-              {pick && <Chip onClick={() => setPick('')}>Show all {type}</Chip>}
-            </div>
-          )}
-          <div className="divide-y">{seen.map((r) => <Row key={r.id} r={r} showRep={showRep} statusLabel={showRep && r.status === 'edit_requested' ? 'Returned to rep' : undefined} onOpen={() => onOpen(r)} />)}</div>
-          {list.length > seen.length && <button type="button" onClick={() => setFull(true)} className="min-h-12 w-full border-t text-sm font-semibold text-primary hover:bg-muted/40">Show all {list.length}</button>}
-        </div>
+        <>
+          {extra.length > 0 && <div className="flex flex-wrap items-center gap-2 border-b px-3.5 py-2.5 md:px-[18px]">{extra.map(([k, l]) => <Chip key={k} on={pick === k} onClick={() => choose(k)}>{l}: {t[k]}</Chip>)}</div>}
+          <div className="divide-y">{list.map((r) => <Row key={r.id} r={r} showRep={showRep} statusLabel={showRep && r.status === 'edit_requested' ? 'Returned to rep' : undefined} onOpen={() => onOpen(r)} />)}</div>
+        </>
       )}
     </section>
   )
 }
 
-/** Requests under Clinics, Poly Clinics, Hospitals... `allOpen` = every type starts open, else only the first. */
-export function TypeGroups({ rows, pick, allOpen, limit, showRep, onOpen }: { rows: PortalRequest[]; pick?: MainStatus | ''; allOpen?: boolean; limit: number; showRep?: boolean; onOpen: (r: PortalRequest) => void }) {
+/** Requests under Clinics, Poly Clinics, Hospitals... Every group starts closed, unless the person asked for a status or searched. */
+export function TypeGroups({ rows, pick, startOpen, showRep, onOpen }: { rows: PortalRequest[]; pick?: MainStatus | ''; startOpen?: boolean; showRep?: boolean; onOpen: (r: PortalRequest) => void }) {
   const groups = useMemo(() => groupByType(rows).filter(([, l]) => !pick || l.some((r) => shownStatus(r.status) === pick)), [rows, pick])
-  return <div className="space-y-3">{groups.map(([t, l], i) => <TypeGroup key={`${t}|${pick ?? ''}`} type={t} rows={l} startOpen={!!allOpen || i === 0} startPick={pick} limit={limit} showRep={showRep} onOpen={onOpen} />)}</div>
+  return <div className="space-y-3">{groups.map(([t, l]) => <TypeGroup key={`${t}|${pick ?? ''}|${!!startOpen}`} type={t} rows={l} startOpen={!!startOpen} startPick={pick} showRep={showRep} onOpen={onOpen} />)}</div>
 }
 
 /** Status cards + search + the requests under their account type. The same page serves the rep (My requests) and the manager (History). */
@@ -137,10 +140,9 @@ export function RequestsPage({ rows, title, hints, filter, onFilter, showRep, on
       <StatusCards rows={rows} hints={hints} value={filter} onPick={(s) => onFilter(filter === s ? '' : s)} className="mt-5" />
       <div className="mb-3 mt-7 flex flex-wrap items-center gap-2.5">
         <h2 className="mr-auto text-xl font-semibold">{filter ? `${STATUS_LABEL[filter]} (${kept.length})` : title}{!filter && <span className="tnum ml-2 text-base font-medium text-muted-foreground">{countText(totals(found).sent)}</span>}</h2>
-        {filter && <Chip onClick={() => onFilter('')}>Show all statuses</Chip>}
       </div>
       <input className={inputCls} aria-label="Search requests" placeholder={`Search doctor, account${showRep ? ', rep' : ''} or brick`} value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="mt-4"><TypeGroups rows={found} pick={filter} allOpen limit={20} showRep={showRep} onOpen={onOpen} /></div>
+      <div className="mt-4"><TypeGroups rows={found} pick={filter} startOpen={!!filter || !!q.trim()} showRep={showRep} onOpen={onOpen} /></div>
       {kept.length === 0 && <div className="mt-4"><Empty title="Nothing here" text={rows.length ? 'No request matches this status and search.' : 'Requests appear here once they are sent.'} /></div>}
     </>
   )

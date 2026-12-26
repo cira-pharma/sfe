@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Check, Inbox, List, X } from 'lucide-react'
 import { cn, initials } from '../../lib/utils'
-import { DetailSheet, RequestsPage, dupText, view } from './Requests'
+import { DetailSheet, GroupBar, RequestsPage, dupText, view } from './Requests'
 import PortalShell from './Shell'
 import { managerDecide, managerDups, managerUndo, type Decision, type DupHint, type PortalMe, type PortalRequest } from './api'
 import { dayText, groupByType, type MainStatus } from './portalLogic'
@@ -21,6 +21,17 @@ function ReasonSheet({ n, busy, onDone, onClose }: { n: number; busy: boolean; o
       <Block label="Quick reasons"><div className="flex flex-wrap gap-2">{QUICK.map((q) => <Chip key={q} on={why === q} onClick={() => setWhy(q)}>{q}</Chip>)}</div></Block>
       <Block label="Reason the rep will see" htmlFor="p-why"><textarea id="p-why" rows={3} dir="auto" className={inputCls} value={why} onChange={(e) => setWhy(e.target.value)} /></Block>
     </Sheet>
+  )
+}
+
+/** Requests of one rep and one type: closed until the manager opens it. */
+function ReviewGroup({ type, n, picked, children }: { type: string; n: number; picked: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <section aria-label={type} className="overflow-hidden rounded-[18px] border bg-card">
+      <GroupBar type={type} sub={`${count(n)} to review${picked ? `, ${picked} selected` : ''}`} open={open} onToggle={() => setOpen(!open)} />
+      {open && <ul className="divide-y">{children}</ul>}
+    </section>
   )
 }
 
@@ -102,9 +113,7 @@ export default function ManagerView({ me }: { me: PortalMe }) {
                       </div>
                       <div className="space-y-3">
                         {groupByType(list).map(([type, rows]) => (
-                          <div key={type}>
-                            <h3 className="mb-1.5 text-sm font-semibold text-muted-foreground">{type} ({rows.length})</h3>
-                          <ul className="divide-y overflow-hidden rounded-[18px] border bg-card">
+                          <ReviewGroup key={type} type={type} n={rows.length} picked={rows.filter((r) => sel.has(r.id)).length}>
                             {rows.map((r) => {
                               const v = view(r), d = dups.get(r.id)
                               return (
@@ -123,8 +132,7 @@ export default function ManagerView({ me }: { me: PortalMe }) {
                                 </li>
                               )
                             })}
-                          </ul>
-                          </div>
+                          </ReviewGroup>
                         ))}
                       </div>
                     </section>

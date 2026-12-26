@@ -7,7 +7,7 @@ import { DetailSheet, RequestsPage, StatusCards, TypeGroups, view } from './Requ
 import PortalShell from './Shell'
 import { deleteItem, portalLookups, submitItems, type Lookups, type PortalMe, type PortalRequest } from './api'
 import { totals, type MainStatus } from './portalLogic'
-import { Chip, Empty, ErrorBox, PButton, notify } from './ui'
+import { Empty, ErrorBox, PButton, notify } from './ui'
 import { useRequests } from './useRequests'
 
 type Tab = 'home' | 'requests' | 'planner'
@@ -96,8 +96,8 @@ export default function RepView({ me }: { me: PortalMe }) {
                   <PButton kind="primary" onClick={() => void sendDrafts()}>Send to {me.manager ? 'manager' : 'SFE Team'}</PButton>
                 </div>
               )}
-              <div className="mb-3 mt-7 flex flex-wrap items-center gap-2.5"><h2 className="mr-auto text-xl font-semibold">My requests<span className="tnum ml-2 text-base font-medium text-muted-foreground">{totals(all).sent} sent</span></h2>{all.length > 0 && <Chip onClick={() => go('requests')}>See all requests</Chip>}</div>
-              {all.length ? <TypeGroups rows={all} limit={5} onOpen={(r) => setOpen({ what: 'detail', id: r.id })} />
+              <h2 className="mb-3 mt-7 text-xl font-semibold">My requests<span className="tnum ml-2 text-base font-medium text-muted-foreground">{totals(all).sent} sent</span></h2>
+              {all.length ? <TypeGroups rows={all} onOpen={(r) => setOpen({ what: 'detail', id: r.id })} />
                 : <Empty title="No requests yet" text="Add your first doctor and follow it here." />}
             </>
           ) : <RequestsPage rows={all} title="All my requests" hints={hints} filter={filter} onFilter={setFilter} onOpen={(r) => setOpen({ what: 'detail', id: r.id })} />}
