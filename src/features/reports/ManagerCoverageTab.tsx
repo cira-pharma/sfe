@@ -210,7 +210,7 @@ export function ManagerCoverageTab({ month, lines, filters, onFilters }: Props) 
       return {
         Line: r.line ?? '', Manager: r.manager ?? '', Rep: r.rep_name ?? '', 'Rep code': r.rep_code ?? '', Box: r.box ?? '',
         'List doctors': r.list_doctors, Covered: r.covered_doctors, 'Coverage %': r.coverage_pct === null ? '' : Number((r.coverage_pct * 100).toFixed(1)),
-        'Repeat doctors': r.repeat_doctors, 'Joint visits': r.joint_visits, 'Off-list doctors': r.offlist_doctors, 'Off-list visits': r.offlist_visits,
+        'Repeat doctors': r.repeat_doctors, 'Joint visits': r.joint_visits,
         Shift: shiftText(shift), 'Top speciality': t?.speciality ?? '', 'Top speciality share %': t ? Number((t.share * 100).toFixed(1)) : '',
       }
     }))
@@ -225,7 +225,6 @@ export function ManagerCoverageTab({ month, lines, filters, onFilters }: Props) 
       <td className="px-3" style={style}><PctBar v={t.coverage_pct} /></td>
       <td className={cn(numCell, 'px-3')} style={style}>{fmtNum(t.repeat_doctors)}</td>
       <td className={cn(numCell, 'px-3')} style={style}>{fmtNum(t.joint_visits)}</td>
-      <td className={cn(numCell, 'px-3')} style={style} title={`${fmtNum(t.offlist_visits)} off-list visits`}>{fmtNum(t.offlist_doctors)}</td>
     </>
   )
   const noData = !loading && !cover.error && allRows.length === 0
@@ -260,11 +259,11 @@ export function ManagerCoverageTab({ month, lines, filters, onFilters }: Props) 
         </ReportToolbar>
       </div>
 
-      {/* 3. four KPI cards */}
+      {/* 3. three KPI cards */}
       {loading ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div>
+        <div className="grid gap-3 sm:grid-cols-3" aria-busy="true">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 print:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-3 print:grid-cols-3">
           {cards.map((c) => (
             <div key={c.id} className="overflow-hidden rounded-md border" style={{ borderColor: c.head }}>
               <div className="px-3 py-1.5 text-center text-xs font-bold tracking-wide text-white" style={{ backgroundColor: c.head }}>{c.title}</div>
@@ -349,7 +348,6 @@ export function ManagerCoverageTab({ month, lines, filters, onFilters }: Props) 
                                     <td className="border-b px-3" style={cell}><PctBar v={r.coverage_pct} /></td>
                                     <td className={cn(numCell, 'border-b px-3')} style={cell}>{fmtNum(r.repeat_doctors)}</td>
                                     <td className={cn(numCell, 'border-b px-3')} style={cell}>{fmtNum(r.joint_visits)}</td>
-                                    <td className={cn(numCell, 'border-b px-3')} style={cell} title={`${fmtNum(r.offlist_visits)} off-list visits`}>{fmtNum(r.offlist_doctors)}</td>
                                     <td className="whitespace-nowrap border-b px-3 text-center" style={cell}>
                                       {t ? <><span className="font-medium">{t.speciality}</span> <span className="tnum font-bold">{fmtPct(t.share)}</span></> : <span className="font-bold">-</span>}
                                     </td>
@@ -388,7 +386,7 @@ export function ManagerCoverageTab({ month, lines, filters, onFilters }: Props) 
                       <td key={i} className={cn(numCell, 'sticky bottom-0 z-10 border-t-2 px-3')} style={{ backgroundColor: CPAL.navy, borderTopColor: CPAL.navy }}>{fmtNum(v)}</td>
                     ))}
                     <td className={cn(numCell, 'sticky bottom-0 z-10 border-t-2 px-3')} style={{ backgroundColor: CPAL.navy, borderTopColor: CPAL.navy }}>{fmtPct(total.coverage_pct)}</td>
-                    {[total.repeat_doctors, total.joint_visits, total.offlist_doctors].map((v, i) => (
+                    {[total.repeat_doctors, total.joint_visits].map((v, i) => (
                       <td key={i} className={cn(numCell, 'sticky bottom-0 z-10 border-t-2 px-3')} style={{ backgroundColor: CPAL.navy, borderTopColor: CPAL.navy }}>{fmtNum(v)}</td>
                     ))}
                     <td className="sticky bottom-0 z-10 border-t-2" style={{ backgroundColor: CPAL.navy, borderTopColor: CPAL.navy }} />

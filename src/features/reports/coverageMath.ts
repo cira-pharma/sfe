@@ -21,7 +21,7 @@ export const COVER_SUBTITLE = 'Does the manager visit the rep\'s real active lis
 export const COVER_EMPTY_TITLE = 'No coverage data for this period'
 export const COVER_EMPTY_TEXT = 'No coverage data for this period. Run refresh_manager_cover for these months.'
 export const COVER_FOOTER =
-  'Coverage % = list doctors visited by the manager with the rep ÷ the rep\'s active list doctors (a total is SUM covered ÷ SUM list, not an average of percentages). Repeat doctors = covered doctors the manager visited more than once. Off-list doctors = visited with the rep but not on the active list. Share % = the speciality\'s part of the doctors the manager covered with that rep.'
+  'Coverage % = list doctors visited by the manager with the rep ÷ the rep\'s active list doctors (a total is SUM covered ÷ SUM list, not an average of percentages). Repeat doctors = covered doctors the manager visited more than once. Share % = the speciality\'s part of the doctors the manager covered with that rep.'
 
 /* ------------------------------------ rows ------------------------------------ */
 export function numOrNull(v: unknown): number | null {
@@ -46,8 +46,6 @@ export interface CoverRow {
   coverage_pct: number | null
   repeat_doctors: number
   joint_visits: number
-  offlist_doctors: number
-  offlist_visits: number
 }
 
 export function toCoverRow(r: Record<string, unknown>): CoverRow {
@@ -56,7 +54,6 @@ export function toCoverRow(r: Record<string, unknown>): CoverRow {
     rep_id: n0(r.rep_id), rep_name: s(r.rep_name), rep_code: s(r.rep_code), line: s(r.line), box: s(r.box),
     list_doctors: n0(r.list_doctors), covered_doctors: n0(r.covered_doctors), coverage_pct: numOrNull(r.coverage_pct),
     repeat_doctors: n0(r.repeat_doctors), joint_visits: n0(r.joint_visits),
-    offlist_doctors: n0(r.offlist_doctors), offlist_visits: n0(r.offlist_visits),
   }
 }
 
@@ -179,19 +176,16 @@ export interface CoverTotal {
   coverage_pct: number | null
   repeat_doctors: number
   joint_visits: number
-  offlist_doctors: number
-  offlist_visits: number
   zero_pairs: number
 }
 
 export function sumCover(rows: CoverRow[]): CoverTotal {
-  const sum = (k: 'list_doctors' | 'covered_doctors' | 'repeat_doctors' | 'joint_visits' | 'offlist_doctors' | 'offlist_visits') => rows.reduce((a, r) => a + r[k], 0)
+  const sum = (k: 'list_doctors' | 'covered_doctors' | 'repeat_doctors' | 'joint_visits') => rows.reduce((a, r) => a + r[k], 0)
   const list = sum('list_doctors')
   const covered = sum('covered_doctors')
   return {
     reps: rows.length, list_doctors: list, covered_doctors: covered, coverage_pct: list > 0 ? covered / list : null,
     repeat_doctors: sum('repeat_doctors'), joint_visits: sum('joint_visits'),
-    offlist_doctors: sum('offlist_doctors'), offlist_visits: sum('offlist_visits'),
     zero_pairs: rows.filter((r) => r.coverage_pct === 0).length,
   }
 }
@@ -206,7 +200,6 @@ export function coverCards(t: CoverTotal): CoverCard[] {
     { id: 'avg', title: 'AVERAGE COVERAGE', head: CPAL.green, body: CPAL.greenBody, num: CPAL.green, value: fmtPct(t.coverage_pct), caption: `${fmtNum(t.covered_doctors)} of ${fmtNum(t.list_doctors)} list doctors covered` },
     { id: 'zero', title: 'PAIRS WITH 0% COVERAGE', head: CPAL.red, body: CPAL.redBody, num: CPAL.red, value: fmtNum(t.zero_pairs), caption: `of ${fmtNum(t.reps)} manager-rep pairs` },
     { id: 'joint', title: 'JOINT VISITS', head: CPAL.teal, body: CPAL.tealBody, num: CPAL.teal, value: fmtNum(t.joint_visits), caption: `${fmtNum(t.repeat_doctors)} doctors visited more than once` },
-    { id: 'off', title: 'OFF-LIST DOCTORS VISITED', head: CPAL.navy, body: CPAL.totalBody, num: CPAL.navy, value: fmtNum(t.offlist_doctors), caption: `${fmtNum(t.offlist_visits)} visits to doctors outside the active list` },
   ]
 }
 
@@ -232,7 +225,7 @@ export function topSpeciality(spec: SpecRow[] | undefined): TopSpec | null {
 }
 
 /* ------------------------------------ columns / sort / grouping ------------------------------------ */
-export type ColId = 'rep' | 'box' | 'list' | 'covered' | 'pct' | 'repeat' | 'joint' | 'offlist' | 'top'
+export type ColId = 'rep' | 'box' | 'list' | 'covered' | 'pct' | 'repeat' | 'joint' | 'top'
 export interface CoverColDef { id: ColId; header: string; numeric: boolean; tip?: string }
 export const COVER_COLS: CoverColDef[] = [
   { id: 'rep', header: 'Rep', numeric: false },
@@ -242,7 +235,6 @@ export const COVER_COLS: CoverColDef[] = [
   { id: 'pct', header: 'Coverage %', numeric: true, tip: 'Covered ÷ list doctors' },
   { id: 'repeat', header: 'Repeat doctors', numeric: true, tip: 'Covered doctors visited more than once by the manager' },
   { id: 'joint', header: 'Joint visits', numeric: true },
-  { id: 'offlist', header: 'Off-list doctors', numeric: true, tip: 'Doctors visited with the rep that are not on the active list' },
   { id: 'top', header: 'Top speciality', numeric: true, tip: 'Speciality with the largest share of the doctors the manager covered with this rep' },
 ]
 
@@ -264,7 +256,6 @@ export function colValue(id: ColId, r: CoverRow, top: TopSpec | null): string | 
     case 'pct': return r.coverage_pct
     case 'repeat': return r.repeat_doctors
     case 'joint': return r.joint_visits
-    case 'offlist': return r.offlist_doctors
     case 'top': return top ? top.share : null
   }
 }
@@ -346,11 +337,11 @@ function bands(n: number, periodLine: string, cards: CoverCard[] | null, title: 
   push([{ c0: 0, c1: n - 1, v: periodLine, st: style(CPAL.green, CPAL.white, { bold: true }) }], 20)
   cells.push(blank()); heights.push(6)
   if (cards) {
-    const base = Math.floor(n / 4)
-    const rem = n % 4
+    const base = Math.floor(n / cards.length)
+    const rem = n % cards.length
     const spans: { c0: number; c1: number }[] = []
     let at = 0
-    for (let i = 0; i < 4; i++) { const w = base + (i < rem ? 1 : 0); spans.push({ c0: at, c1: at + w - 1 }); at += w }
+    for (let i = 0; i < cards.length; i++) { const w = base + (i < rem ? 1 : 0); spans.push({ c0: at, c1: at + w - 1 }); at += w }
     push(cards.map((c, i) => ({ ...spans[i], v: c.title, st: style(c.head, CPAL.white, { bold: true }) })), 20)
     push(cards.map((c, i) => ({ ...spans[i], v: c.value, st: style(c.body, c.num, { bold: true, sz: 18 }) })), 32)
     push(cards.map((c, i) => ({ ...spans[i], v: c.caption, st: style(c.body, CPAL.grey, { italic: true, sz: 9 }) })), 16)
@@ -363,15 +354,14 @@ const HEAD = (h: string, wrap = true): GridCell => ({ v: h, s: style(CPAL.slate,
 
 /** Sheet 1: Line, Manager, Rep ... one row per rep, a bold subtotal row per manager, a navy Total row. */
 export function buildCoverGrid(a: { groups: LineGroup[]; total: CoverTotal; periodLine: string; top: Map<string, TopSpec | null> }): Grid {
-  const headers = ['Line', 'Manager', 'Rep', 'Rep code', 'Box', 'List doctors', 'Covered', 'Coverage %', 'Repeat doctors', 'Joint visits', 'Off-list doctors', 'Off-list visits', 'Top speciality', 'Top speciality share %']
+  const headers = ['Line', 'Manager', 'Rep', 'Rep code', 'Box', 'List doctors', 'Covered', 'Coverage %', 'Repeat doctors', 'Joint visits', 'Top speciality', 'Top speciality share %']
   const n = headers.length
   const b = bands(n, a.periodLine, coverCards(a.total))
   b.cells.push(headers.map((h) => HEAD(h))); b.heights.push(34)
   let ri = 0
   const pct = (st: Record<string, unknown>, v: number | null): GridCell => (v === null ? { v: '-', s: st } : { v, s: st, z: '0.0%' })
-  const nums = (st: Record<string, unknown>, t: { list_doctors: number; covered_doctors: number; coverage_pct: number | null; repeat_doctors: number; joint_visits: number; offlist_doctors: number; offlist_visits: number }): GridCell[] => [
+  const nums = (st: Record<string, unknown>, t: { list_doctors: number; covered_doctors: number; coverage_pct: number | null; repeat_doctors: number; joint_visits: number }): GridCell[] => [
     { v: t.list_doctors, s: st }, { v: t.covered_doctors, s: st }, pct(st, t.coverage_pct), { v: t.repeat_doctors, s: st }, { v: t.joint_visits, s: st },
-    { v: t.offlist_doctors, s: st }, { v: t.offlist_visits, s: st },
   ]
   for (const l of a.groups) {
     for (const m of l.managers) {
@@ -404,7 +394,7 @@ export function buildCoverGrid(a: { groups: LineGroup[]; total: CoverTotal; peri
   b.heights.push(24)
   b.cells.push(b.blank()); b.heights.push(6)
   b.push([{ c0: 0, c1: n - 1, v: COVER_FOOTER, st: style(null, CPAL.grey, { italic: true, sz: 9, h: 'left', wrap: true }) }], 40)
-  return { name: 'Manager Coverage', cells: b.cells, merges: b.merges, heights: b.heights, widths: [14, 24, 26, 12, 18, 12, 11, 12, 12, 11, 12, 12, 24, 14] }
+  return { name: 'Manager Coverage', cells: b.cells, merges: b.merges, heights: b.heights, widths: [14, 24, 26, 12, 18, 12, 11, 12, 12, 11, 24, 14] }
 }
 
 /** Sheet 2: one row per manager x rep x speciality for the reps on screen (share desc inside each pair). */

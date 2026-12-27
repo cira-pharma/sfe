@@ -87,7 +87,7 @@ function JointTab({ managerId, month }: { managerId: number; month: string }) {
             cols={[
               { h: 'Rep', cell: (r) => <ProfileLink type="rep" id={r.rep_id}>{r.rep_name ?? '—'}</ProfileLink> }, { h: 'List doctors', right: true, cell: (r) => r.list_doctors },
               { h: 'Covered', right: true, cell: (r) => r.covered_doctors }, { h: 'Coverage', right: true, cell: (r) => fmtPct(r.coverage_pct) },
-              { h: 'Joint visits', right: true, cell: (r) => r.joint_visits }, { h: 'Off-list doctors', right: true, cell: (r) => r.offlist_doctors },
+              { h: 'Joint visits', right: true, cell: (r) => r.joint_visits },
             ]}
           />
         )}
