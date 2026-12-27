@@ -4,11 +4,11 @@ import { profileHref, type ProfileKind } from '../../features/profile/profileLin
 import { cn } from '../../lib/utils'
 
 /**
- * A rep / manager / box / staff name that opens its 360° profile. Without an id (vacant, unknown) the children are
+ * A rep / manager / box / staff name that opens its 360° profile. Without an id (vacant, unknown; vacant manager positions have a negative one) the children are
  * rendered unchanged, so the cell behaves exactly as before. Clicks do not bubble (rows can have their own click action).
  */
 export function ProfileLink({ type, id, children, className }: { type: ProfileKind; id: number | string | null | undefined; children: ReactNode; className?: string }) {
-  if (id === null || id === undefined || id === '' || id === 0) return <>{children}</>
+  if (id === null || id === undefined || id === '' || (typeof id === 'number' && id <= 0)) return <>{children}</>
   return (
     <Link
       to={profileHref(type, id)}

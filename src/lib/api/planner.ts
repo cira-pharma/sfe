@@ -113,10 +113,10 @@ export interface PlanRep { rep_id: number; name: string; code: string; line_id: 
 /** The reps that have a territory in the month, with their line and direct manager. */
 export async function fetchPlanReps(month: string): Promise<PlanRep[]> {
   const [org, reps, lines, managers] = await Promise.all([
-    fetchAll<Raw>('org_month', 'territory_id,rep_id,line_id,manager_id', ['territory_id'], (q) => q.eq('month', month)),
+    fetchAll<Raw>('v_org_month', 'territory_id,rep_id,line_id,manager_id', ['territory_id'], (q) => q.eq('month', month)),
     fetchAll<Raw>('reps', 'id,code,name', ['id']),
     fetchAll<Raw>('lines', 'id,name', ['id']),
-    fetchAll<Raw>('managers', 'id,name', ['id']),
+    fetchAll<Raw>('v_manager_names', 'id,name', ['id']),
   ])
   const repMap = new Map(reps.map((r) => [Number(r.id), r]))
   const lineMap = new Map(lines.map((l) => [Number(l.id), String(l.name)]))

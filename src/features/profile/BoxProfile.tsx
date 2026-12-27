@@ -11,6 +11,7 @@ import { fmtPct } from '../dashboard/kpiMath'
 import { monthShort } from '../reports/salesMath'
 import { boxSegments, vacancyGaps } from './boxHistory'
 import { SalesPanel } from './RepProfile'
+import { isVacantName } from '../../pages/personnel/positions'
 import { Fact, ProfileHeader, Section, SimpleTable, VacantPill } from './ui'
 import { cn } from '../../lib/utils'
 
@@ -104,8 +105,8 @@ export function BoxProfile({ id, month, org }: { id: number; month: string; org:
     <>
       <ProfileHeader name={box.name} role="Box" line={line} status={ov.loading ? null : o?.rep ? null : <VacantPill />}>
         <Fact label="District">{o?.district ?? '—'}</Fact>
-        <Fact label="District manager">{ov.loading ? '…' : o?.district_manager ?? <VacantPill what="Vacant" />}</Fact>
-        <Fact label="Manager">{ov.loading ? '…' : o?.manager ? (mgrId ? <ProfileLink type="manager" id={mgrId}>{o.manager}</ProfileLink> : o.manager) : <VacantPill what="Vacant" />}</Fact>
+        <Fact label="District manager">{ov.loading ? '…' : o?.district_manager && !isVacantName(o.district_manager) ? o.district_manager : <VacantPill what={o?.district_manager ?? 'Vacant'} />}</Fact>
+        <Fact label="Manager">{ov.loading ? '…' : o?.manager && !isVacantName(o.manager) ? (mgrId ? <ProfileLink type="manager" id={mgrId}>{o.manager}</ProfileLink> : o.manager) : <VacantPill what={o?.manager ?? 'Vacant'} />}</Fact>
         <Fact label="NSM">{o?.nsm ?? '—'}</Fact>
         <Fact label={`Rep (${month.slice(0, 7)})`}>{ov.loading ? '…' : o?.rep ? <ProfileLink type="rep" id={o.rep_id}>{o.rep}</ProfileLink> : <VacantPill />}</Fact>
         <Fact label="Territories">{territoryNames.filter(Boolean).join(', ') || '—'}</Fact>

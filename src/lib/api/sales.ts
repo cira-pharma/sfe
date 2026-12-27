@@ -50,9 +50,9 @@ export async function fetchSalesField(months: string[]): Promise<FieldRow[]> {
   return mergeField(per)
 }
 
-/** Direct managers for the filter. */
+/** Direct managers for the filter, with the positions that are (or were) vacant: negative id, "Vacant Delta East CIRA 2". */
 export async function fetchSalesManagers(): Promise<{ id: number; name: string }[]> {
-  return fetchAll<{ id: number; name: string }>('managers', 'id,name', ['name'])
+  return fetchAll<{ id: number; name: string }>('v_manager_names', 'id,name', ['name'], (q) => q.eq('in_use', true))
 }
 
 interface RpcPageQuery { order: (column: string) => RpcPageQuery; range: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string; details?: string; hint?: string; code?: string } | null }> }

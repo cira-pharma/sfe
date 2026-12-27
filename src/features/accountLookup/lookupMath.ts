@@ -6,6 +6,7 @@
 import { accountKind, norm, type AccountKind } from '../listCleaning/cleaningRules.ts'
 import type { Cell } from '../../lib/excel.ts'
 import type { GridSheet, GridSheetCell } from '../../lib/xlsxExport.ts'
+import { isVacantName } from '../../pages/personnel/positions.ts'
 
 export const TEMPLATE_HEADERS = ['Line', 'Account ID', 'Account Type', 'Account Name']
 export const OUTPUT_HEADERS = ['Line', 'MR Name', 'FLM Name', 'Account ID', 'Account Name', 'Account Type', 'Territory'] as const
@@ -108,7 +109,7 @@ export function lookupAccounts(inputs: LookupInput[], accounts: ListAccount[]): 
     const notes: string[] = []
     const vacantRep = hits.some((h) => !h.rep)
     if (vacantRep) notes.push('The box has no rep.')
-    if (hits.some((h) => !h.manager)) notes.push('No manager is assigned.')
+    if (hits.some((h) => !h.manager || isVacantName(h.manager))) notes.push('No manager is assigned.')
     const differs = i.name !== '' && namesDiffer(i.name, hits[0].name)
     if (differs) notes.unshift(`The sheet says "${i.name}", but this ID is "${hits[0].name}". Check the ID.`)
     const join = (xs: (string | null)[]) => uniq(xs.map((x) => x ?? 'Vacant')).join(' / ')

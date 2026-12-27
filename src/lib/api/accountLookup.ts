@@ -34,7 +34,7 @@ export async function fetchListAccounts(month: string, accountIds: string[]): Pr
   if (ids.length === 0) return []
   const [docs, org, lines, types, territories] = await Promise.all([
     inChunks(ids, (c) => fetchAll<Doc>('doctors', 'id,account_id,account_type_id,account_name', ['id'], (q) => q.in('account_id', c))),
-    fetchAll<OrgRow>('org_month', 'territory_id,rep_id,manager_id', ['territory_id'], (q) => q.eq('month', month)),
+    fetchAll<OrgRow>('v_org_month', 'territory_id,rep_id,manager_id', ['territory_id'], (q) => q.eq('month', month)),
     fetchAll<{ id: number; name: string }>('lines', 'id,name', ['id']),
     fetchAll<{ id: number; name: string }>('account_types', 'id,name', ['id']),
     fetchAll<{ id: number; name: string }>('territories', 'id,name', ['id']),
@@ -42,7 +42,7 @@ export async function fetchListAccounts(month: string, accountIds: string[]): Pr
   const [listed, reps, managers] = await Promise.all([
     inChunks(docs.map((d) => d.id), (c) => fetchAll<Listed>('list_snapshot', 'doctor_id,line_id,territory_id', ['doctor_id'], (q) => q.eq('month', month).in('doctor_id', c))),
     lookup<{ id: number; name: string }>('reps', 'id,name', org.flatMap((o) => (o.rep_id === null ? [] : [o.rep_id]))),
-    lookup<{ id: number; name: string }>('managers', 'id,name', org.flatMap((o) => (o.manager_id === null ? [] : [o.manager_id]))),
+    lookup<{ id: number; name: string }>('v_manager_names', 'id,name', org.flatMap((o) => (o.manager_id === null ? [] : [o.manager_id]))),
   ])
   const docOf = new Map(docs.map((d) => [d.id, d]))
   const orgOf = new Map(org.map((o) => [o.territory_id, o]))

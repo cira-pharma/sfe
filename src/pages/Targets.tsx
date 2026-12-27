@@ -74,7 +74,7 @@ export default function Targets() {
           box: b,
           line: org.lineById.get(b.line_id)?.name ?? '',
           name: b.name,
-          manager: org.managerOfBox.get(b.id)?.name ?? 'Vacant',
+          manager: org.managerNameOfBox(b.id),
           vacant: !org.repOfBox.has(b.id),
           am: am?.target ?? null,
           pm: pm?.target ?? null,

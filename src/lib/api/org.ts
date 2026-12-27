@@ -50,7 +50,7 @@ async function loadOrg(): Promise<OrgData> {
       fetchAll<RepBox>('rep_box', 'id,rep_id,box_id,valid_from,valid_to', ['id']),
       fetchAll<ManagerBox>('manager_box', 'id,manager_id,box_id,valid_from,valid_to', ['id']),
       fetchAll<BoxDistrictRow>('box_district', 'box_id,district', ['box_id']),
-      fetchAll<DistrictManagerRow>('district_manager', 'line_id,district,manager_id', ['line_id', 'district']),
+      fetchAll<DistrictManagerRow>('district_manager', 'line_id,district,manager_id,pos_id', ['line_id', 'district']),
       fetchAll<TargetRow>('call_rate_targets', 'box_id,shift,effective_from,target', ['box_id', 'shift', 'effective_from']),
     ])
   return { lines, nsms, lineNsm, managers, reps, boxes, territories, boxTerritory, repBox, managerBox, boxDistrict, districtManager, targets }
@@ -76,6 +76,8 @@ export interface OrgView extends OrgData {
   boxesOfManager: Map<number, Box[]>
   /** One per district of a line; the vacant ones first. */
   positions: ManagerPosition[]
+  /** The manager of the box today, or "Vacant Delta East CIRA 2". */
+  managerNameOfBox: (boxId: number) => string
   boxLabel: (id: number) => string
 }
 
@@ -132,9 +134,15 @@ function buildView(d: OrgData, asOf: string): OrgView {
     const b = boxById.get(id)
     return b ? `${lineById.get(b.line_id)?.name ?? '?'} · ${b.name}` : `Box #${id}`
   }
+  const positions = buildPositions(d)
+  const positionOfBox = new Map(positions.flatMap((p) => p.boxes.map((b) => [b.id, p] as const)))
+  const managerNameOfBox = (id: number) => {
+    const p = positionOfBox.get(id)
+    return managerOfBox.get(id)?.name ?? (p ? `Vacant ${p.name}` : 'Vacant')
+  }
   return {
     ...d, asOf, lineById, boxById, repById, managerById, territoryById, nsmById, repOfBox, managerOfBox,
-    currentBoxOfRep, lastSpanOfRep, territoryCount, boxOfTerritory, nsmOfLine, boxesOfManager, positions: buildPositions(d), boxLabel,
+    currentBoxOfRep, lastSpanOfRep, territoryCount, boxOfTerritory, nsmOfLine, boxesOfManager, positions, managerNameOfBox, boxLabel,
   }
 }
 

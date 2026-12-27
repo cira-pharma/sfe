@@ -1,6 +1,6 @@
 // Run: npm run test:positions   (Node >= 22.18 strips TypeScript types natively)
 import assert from 'node:assert/strict'
-import { buildPositions, nextDay } from '../src/pages/personnel/positions.ts'
+import { buildPositions, isVacantName, nextDay, vacantPositionName } from '../src/pages/personnel/positions.ts'
 
 let n = 0
 const t = (name, fn) => { fn(); n++; console.log('ok -', name) }
@@ -16,6 +16,13 @@ const base = {
   managerBox: [{ box_id: 1, valid_to: '2026-10-31' }, { box_id: 2, valid_to: '2026-11-30' }, { box_id: 4, valid_to: null }],
 }
 
+t('a negative manager id is a vacant position; a person id is not', () => {
+  const d = { lines: base.lines, districtManager: [{ line_id: 2, district: 'Delta East', manager_id: null, pos_id: 3 }] }
+  assert.equal(vacantPositionName(-3, d), 'Vacant Delta East CIRA 2')
+  assert.equal(vacantPositionName(3, d), null)
+  assert.equal(vacantPositionName(-9, d), null)
+  assert.deepEqual(['Vacant Delta East CIRA 2', 'Vacant', 'Manager A', null].map(isVacantName), [true, true, false, false])
+})
 t('a vacant position keeps its boxes and its name, and comes first', () => {
   const p = buildPositions(base)
   assert.deepEqual(p.map((x) => x.title), ['Vacant Delta East CIRA 2', 'Manager A'])

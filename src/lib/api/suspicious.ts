@@ -79,6 +79,6 @@ export async function fetchVisitMonths(): Promise<Record<string, string | null>>
 
 /** Manager and line names, resolved from the managers and lines tables (an id is shown when a name is missing). */
 export async function fetchSuspiciousNames(): Promise<{ managers: Map<number, string>; lines: Map<number, string> }> {
-  const [mgr, lines] = await Promise.all([fetchAll<Raw>('managers', 'id,name', ['id']), fetchAll<Raw>('lines', 'id,name', ['id'])])
+  const [mgr, lines] = await Promise.all([fetchAll<Raw>('v_manager_names', 'id,name', ['id']), fetchAll<Raw>('lines', 'id,name', ['id'])])
   return { managers: new Map(mgr.map((m) => [Number(m.id), String(m.name)])), lines: new Map(lines.map((l) => [Number(l.id), String(l.name)])) }
 }

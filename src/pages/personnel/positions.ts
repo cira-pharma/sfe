@@ -1,6 +1,6 @@
 /** Manager positions: one per district of a line. The position keeps its boxes when the manager leaves (no DOM, unit-tested). */
 
-export interface DistrictManagerRow { line_id: number; district: string; manager_id: number | null }
+export interface DistrictManagerRow { line_id: number; district: string; manager_id: number | null; pos_id?: number }
 export interface BoxDistrictRow { box_id: number; district: string }
 
 interface PositionInput {
@@ -28,6 +28,15 @@ export interface ManagerPosition {
 }
 
 const natural = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })
+/** A vacant position has a negative manager id in the reports (v_org_month, supabase/138). Its name starts with "Vacant". */
+export const isVacantName = (name: string | null | undefined): boolean => /^vacant\b/i.test(name ?? '')
+
+/** Negative manager id -> "Vacant Delta East CIRA 2"; null for a person's id. */
+export function vacantPositionName(id: number, d: Pick<PositionInput, 'lines' | 'districtManager'>): string | null {
+  const p = id < 0 ? d.districtManager.find((x) => x.pos_id === -id) : undefined
+  return p ? `Vacant ${p.district} ${d.lines.find((l) => l.id === p.line_id)?.name ?? ''}`.trim() : null
+}
+
 export const positionKey = (lineId: number, district: string) => `${lineId}|${district}`
 
 /** Vacant positions first, then by line and district. Districts without boxes are left out. */

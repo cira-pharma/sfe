@@ -101,7 +101,7 @@ export interface OrgMonthRow { territory_id: number; box_id: number; line_id: nu
 
 /** The flattened org of a month for one rep / manager / box (org_month). */
 export async function fetchOrgMonth(by: 'rep_id' | 'manager_id' | 'box_id', id: number, month: string): Promise<OrgMonthRow[]> {
-  const rows = await fetchAll<Raw>('org_month', 'territory_id,box_id,line_id,rep_id,manager_id,nsm_id', ['territory_id'], (q) => q.eq('month', month).eq(by, id))
+  const rows = await fetchAll<Raw>('v_org_month', 'territory_id,box_id,line_id,rep_id,manager_id,nsm_id', ['territory_id'], (q) => q.eq('month', month).eq(by, id))
   return rows.map((r) => ({
     territory_id: Number(r.territory_id), box_id: Number(r.box_id), line_id: Number(r.line_id),
     rep_id: numOrNull(r.rep_id), manager_id: numOrNull(r.manager_id), nsm_id: numOrNull(r.nsm_id),

@@ -4,7 +4,8 @@ import { ArrowRightLeft, Pencil, Plus } from 'lucide-react'
 import { DataTable } from '../../components/app/DataTable'
 import { Combobox } from '../../components/ui/combobox'
 import { Button } from '../../components/ui/button'
-import { Input, StatusPill } from '../../components/ui/misc'
+import { Badge, Input, StatusPill } from '../../components/ui/misc'
+import { isVacantName } from '../personnel/positions'
 import { DateField, Field, FormDialog } from '../../components/app/FormDialog'
 import { rpc } from '../../lib/api/core'
 import type { OrgView, Territory } from '../../lib/api/org'
@@ -38,12 +39,12 @@ export default function TerritoriesTab({ org, reload }: { org: OrgView; reload: 
             name: t.name,
             box: box?.name ?? '—',
             rep: box ? org.repOfBox.get(box.id)?.name ?? 'Vacant' : '—',
-            manager: box ? org.managerOfBox.get(box.id)?.name ?? 'Vacant' : '—',
+            manager: box ? org.managerNameOfBox(box.id) : '—',
           }
         }),
     [org, line],
   )
-  const vacant = (v: string) => (v === 'Vacant' ? <StatusPill status="Vacant" /> : v)
+  const vacant = (v: string) => (v === 'Vacant' ? <StatusPill status="Vacant" /> : isVacantName(v) ? <Badge tone="warning">{v}</Badge> : v)
   const columns = useMemo<ColumnDef<Row, unknown>[]>(
     () => [
       { accessorKey: 'line', header: 'Line' },

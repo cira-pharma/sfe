@@ -47,7 +47,7 @@ export function MissingDaysSection({ month }: { month: string }) {
         fetchSlots(month),
         fetchOrgForMonth(month),
         fetchAll<{ id: number; name: string }>('lines', 'id,name', ['id']),
-        fetchAll<{ id: number; name: string }>('managers', 'id,name', ['id']),
+        fetchAll<{ id: number; name: string }>('v_manager_names', 'id,name', ['id'], (q) => q.eq('in_use', true)),
         fetchAll<{ id: number; code: string; name: string }>('reps', 'id,code,name', ['id']),
       ])
       setSlots(sl)
@@ -83,7 +83,7 @@ export function MissingDaysSection({ month }: { month: string }) {
     }
     return [...map.values()]
       .filter((s) => (line ? orgInfo?.get(s.rep_id)?.line_id === Number(line) : true))
-      .filter((s) => (mgr ? (mgr === 'vacant' ? !orgInfo?.get(s.rep_id)?.manager_id : orgInfo?.get(s.rep_id)?.manager_id === Number(mgr)) : true))
+      .filter((s) => (mgr ? (mgr === 'vacant' ? (orgInfo?.get(s.rep_id)?.manager_id ?? 0) <= 0 : orgInfo?.get(s.rep_id)?.manager_id === Number(mgr)) : true))
       .sort((a, b) => b.missing - a.missing || a.name.localeCompare(b.name))
   }, [slots, orgInfo, reps, lines, managers, line, mgr])
 
@@ -147,7 +147,7 @@ export function MissingDaysSection({ month }: { month: string }) {
           toolbar={
             <>
               <Combobox label="Line" placeholder="All lines" className="h-8" options={[...lines].map(([id, n]) => ({ value: String(id), label: n }))} value={line} onChange={setLine} />
-              <Combobox label="Manager" placeholder="All managers" className="h-8" options={[{ value: 'vacant', label: 'Vacant manager' }, ...[...managers].map(([id, n]) => ({ value: String(id), label: n }))]} value={mgr} onChange={setMgr} />
+              <Combobox label="Manager" placeholder="All managers" className="h-8" options={[{ value: 'vacant', label: 'All vacant managers' }, ...[...managers].map(([id, n]) => ({ value: String(id), label: n }))]} value={mgr} onChange={setMgr} />
             </>
           }
         />

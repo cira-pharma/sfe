@@ -4,7 +4,8 @@ import { Plus } from 'lucide-react'
 import { DataTable } from '../../components/app/DataTable'
 import { Combobox } from '../../components/ui/combobox'
 import { Button } from '../../components/ui/button'
-import { Input, StatusPill } from '../../components/ui/misc'
+import { Badge, Input, StatusPill } from '../../components/ui/misc'
+import { isVacantName } from '../personnel/positions'
 import { Dialog, DialogContent } from '../../components/ui/overlay'
 import { Field, FormDialog } from '../../components/app/FormDialog'
 import { Timeline, spanText } from '../../components/app/Timeline'
@@ -53,17 +54,17 @@ export default function BoxesTab({ org, reload }: { org: OrgView; reload: () => 
           name: b.name,
           territories: org.territoryCount.get(b.id) ?? 0,
           rep: org.repOfBox.get(b.id)?.name ?? 'Vacant',
-          manager: org.managerOfBox.get(b.id)?.name ?? 'Vacant',
+          manager: org.managerNameOfBox(b.id),
           nsm: org.nsmOfLine.get(b.line_id)?.name ?? 'Vacant',
           am: effectiveTarget(org.targets, b.id, 'AM', month)?.target ?? null,
           pm: effectiveTarget(org.targets, b.id, 'PM', month)?.target ?? null,
         }))
         .filter((r) => (line ? String(r.box.line_id) === line : true))
-        .filter((r) => (vac === 'rep' ? r.rep === 'Vacant' : vac === 'mgr' ? r.manager === 'Vacant' : true)),
+        .filter((r) => (vac === 'rep' ? r.rep === 'Vacant' : vac === 'mgr' ? isVacantName(r.manager) : true)),
     [org, line, vac, month],
   )
 
-  const vacantCell = (v: string) => (v === 'Vacant' ? <StatusPill status="Vacant" /> : v)
+  const vacantCell = (v: string) => (v === 'Vacant' ? <StatusPill status="Vacant" /> : isVacantName(v) ? <Badge tone="warning">{v}</Badge> : v)
   const columns = useMemo<ColumnDef<Row, unknown>[]>(
     () => [
       { accessorKey: 'line', header: 'Line' },

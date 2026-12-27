@@ -22,6 +22,7 @@ import { monthLong, monthShort, fmtNum } from '../reports/salesMath'
 import { CoachingAnalysis } from './CoachingAnalysis'
 import { RepOverview } from './RepOverview'
 import { salesByMonth, salesByProduct } from './salesFold'
+import { vacantPositionName } from '../../pages/personnel/positions'
 import { Fact, ProfileHeader, Section, SimpleTable, VacantPill } from './ui'
 import { cn } from '../../lib/utils'
 
@@ -171,7 +172,7 @@ export function RepProfile({ id, month, org }: { id: number; month: string; org:
         <Fact label={`Box (${month.slice(0, 7)})`}>{box ? <ProfileLink type="box" id={box.id}>{box.name}</ProfileLink> : om.loading ? '…' : <VacantPill what="No box this month" />}</Fact>
         {rep.status === 'Resigned' && lastBox && <Fact label="Last box"><ProfileLink type="box" id={lastBox.id}>{lastBox.name}</ProfileLink></Fact>}
         <Fact label="Territories">{territories || '—'}</Fact>
-        <Fact label="Manager">{manager ? <ProfileLink type="manager" id={manager.id}>{manager.name}</ProfileLink> : om.loading ? '…' : <VacantPill what="Manager vacant" />}</Fact>
+        <Fact label="Manager">{manager ? <ProfileLink type="manager" id={manager.id}>{manager.name}</ProfileLink> : om.loading ? '…' : <VacantPill what={(mgr?.manager_id != null && vacantPositionName(mgr.manager_id, org)) || 'Manager vacant'} />}</Fact>
         <Fact label="NSM">{nsmName ?? '—'}</Fact>
         <Fact label="Hire date">{rep.hire_date ?? '—'}</Fact>
         {rep.resign_date && <Fact label="Last day">{rep.resign_date}</Fact>}

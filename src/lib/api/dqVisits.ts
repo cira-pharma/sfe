@@ -198,7 +198,7 @@ export interface MissingRow { code: string; name: string; rep_id: number; day: s
 export interface OrgRepInfo { rep_id: number; line_id: number | null; manager_id: number | null }
 
 export async function fetchOrgForMonth(month: string): Promise<Map<number, OrgRepInfo>> {
-  const rows = await fetchAll<OrgRepInfo & { territory_id: number }>('org_month', 'rep_id,line_id,manager_id,territory_id', ['territory_id'], (q) => q.eq('month', month))
+  const rows = await fetchAll<OrgRepInfo & { territory_id: number }>('v_org_month', 'rep_id,line_id,manager_id,territory_id', ['territory_id'], (q) => q.eq('month', month))
   const map = new Map<number, OrgRepInfo>()
   for (const r of rows) if (r.rep_id !== null && !map.has(r.rep_id)) map.set(r.rep_id, r)
   return map

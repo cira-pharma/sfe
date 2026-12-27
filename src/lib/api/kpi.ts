@@ -68,7 +68,7 @@ export async function fetchMonthDetail(month: string): Promise<MonthDetail> {
   // Names: chunked `in` lookups (PostgREST URL limit), only for the ids on this page.
   const [repMap, mgrMap, boxMap] = await Promise.all([
     lookup<{ id: number; code: string; name: string }>('reps', 'id,code,name', reps.map((r) => r.rep_id)),
-    lookup<{ id: number; name: string }>('managers', 'id,name', managers.flatMap((m) => (m.manager_id === null ? [] : [m.manager_id]))),
+    lookup<{ id: number; name: string }>('v_manager_names', 'id,name', managers.flatMap((m) => (m.manager_id === null ? [] : [m.manager_id]))),
     lookup<{ id: number; name: string }>('boxes', 'id,name', reps.flatMap((r) => (r.box_id === null ? [] : [r.box_id]))),
   ])
   return {

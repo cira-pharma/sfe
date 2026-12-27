@@ -27,7 +27,7 @@ export const fetchDayShifts = (from: string, to: string): Promise<DayShiftRow[]>
 /** KPI-by-rep rows for a partial range: kpi_range joined with manager and line names. `month` is the month of the To date. */
 export async function fetchKpiRangeRows(from: string, to: string, month: string): Promise<KpiRepRow[]> {
   const [raw, lines] = await Promise.all([fetchKpiRange(from, to), fetchAll<{ id: number; name: string }>('lines', 'id,name', ['id'])])
-  const mgr = await lookup<{ id: number; name: string }>('managers', 'id,name', raw.flatMap((r) => (r.manager_id == null ? [] : [Number(r.manager_id)])))
+  const mgr = await lookup<{ id: number; name: string }>('v_manager_names', 'id,name', raw.flatMap((r) => (r.manager_id == null ? [] : [Number(r.manager_id)])))
   const lineName = new Map(lines.map((l) => [l.id, l.name]))
   return raw.map((r) =>
     toRangeRepRow(r, {

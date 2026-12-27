@@ -31,6 +31,9 @@ await t('the same ID in another account type is another account', () => {
 await t('vacant box, not found and unreadable input stay in the table with a note', () => {
   const v = run('CIRA 1', 200, 'Clinic')
   assert.deepEqual([v.status, v.rep, v.manager], ['vacant', 'Vacant', 'Mgr B'])
+  const list = [{ ...LIST[0], manager: 'Vacant Giza CIRA 1' }]
+  const m = lookupAccounts(readInputs([{ line: 'CIRA 1', accountId: 100, accountType: 'Clinics', accountName: null }]).inputs, list)[0]
+  assert.deepEqual([m.status, m.manager, m.notes], ['vacant', 'Vacant Giza CIRA 1', ['No manager is assigned.']])
   const other = run('CIRA 1', 300, 'Hospital', 'السلام')
   assert.deepEqual([other.status, other.rep, other.name], ['not_found', 'Not found', 'السلام'])
   assert.match(other.notes[0], /CIRA 2/)
