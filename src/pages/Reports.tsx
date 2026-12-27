@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { sectionById, pickTab, visibleTabs, type ReportSection } from '../features/reports/sections'
 import { SectionHeader } from '../components/app/SectionHeader'
@@ -9,24 +9,29 @@ import { PeriodBanner } from '../components/app/PeriodBanner'
 import { periodLabel } from '../lib/dateRange'
 import { fetchLineNames } from '../lib/api/reports'
 import { useAsync } from '../features/dashboard/useAsync'
-import { SpecialityRoiTab } from '../features/roi/SpecialityRoiTab'
-import { VisitsStatisticsTab } from '../features/reports/VisitsStatisticsTab'
-import { CallRateTab } from '../features/reports/CallRateTab'
-import { EmployeePerformanceTab } from '../features/reports/EmployeePerformanceTab'
-import { LeavesTab, MissingTab } from '../features/reports/AbsenceTab'
-import { ManagersTab } from '../features/reports/ManagersTab'
-import { KpiRepTab } from '../features/reports/KpiRepTab'
-import { CapacityTab } from '../features/reports/CapacityTab'
-import { SpecialityMixTab } from '../features/reports/SpecialityMixTab'
-import { JointDaysTab } from '../features/reports/JointDaysTab'
-import { ManagerCoverageTab } from '../features/reports/ManagerCoverageTab'
-import { CoachingTab } from '../features/reports/CoachingTab'
-import { CoachingFtTab } from '../features/reports/CoachingFtTab'
-import { SalesTab } from '../features/reports/SalesTab'
-import { SalesByEmployeeTab } from '../features/reports/SalesByEmployeeTab'
-import { SuspiciousTab } from '../features/reports/SuspiciousTab'
+import { PageSkeleton } from '../components/app/PageSkeleton'
+import { lazyPage } from '../lib/lazyPage'
 import { useAuth } from '../context/AuthContext'
 import type { ReportFilters } from '../features/reports/reportMath'
+
+// Each report tab is its own file, downloaded when it is first opened.
+const SpecialityRoiTab = lazyPage(() => import('../features/roi/SpecialityRoiTab').then((m) => ({ default: m.SpecialityRoiTab })))
+const VisitsStatisticsTab = lazyPage(() => import('../features/reports/VisitsStatisticsTab').then((m) => ({ default: m.VisitsStatisticsTab })))
+const CallRateTab = lazyPage(() => import('../features/reports/CallRateTab').then((m) => ({ default: m.CallRateTab })))
+const EmployeePerformanceTab = lazyPage(() => import('../features/reports/EmployeePerformanceTab').then((m) => ({ default: m.EmployeePerformanceTab })))
+const LeavesTab = lazyPage(() => import('../features/reports/AbsenceTab').then((m) => ({ default: m.LeavesTab })))
+const MissingTab = lazyPage(() => import('../features/reports/AbsenceTab').then((m) => ({ default: m.MissingTab })))
+const ManagersTab = lazyPage(() => import('../features/reports/ManagersTab').then((m) => ({ default: m.ManagersTab })))
+const KpiRepTab = lazyPage(() => import('../features/reports/KpiRepTab').then((m) => ({ default: m.KpiRepTab })))
+const CapacityTab = lazyPage(() => import('../features/reports/CapacityTab').then((m) => ({ default: m.CapacityTab })))
+const SpecialityMixTab = lazyPage(() => import('../features/reports/SpecialityMixTab').then((m) => ({ default: m.SpecialityMixTab })))
+const JointDaysTab = lazyPage(() => import('../features/reports/JointDaysTab').then((m) => ({ default: m.JointDaysTab })))
+const ManagerCoverageTab = lazyPage(() => import('../features/reports/ManagerCoverageTab').then((m) => ({ default: m.ManagerCoverageTab })))
+const CoachingTab = lazyPage(() => import('../features/reports/CoachingTab').then((m) => ({ default: m.CoachingTab })))
+const CoachingFtTab = lazyPage(() => import('../features/reports/CoachingFtTab').then((m) => ({ default: m.CoachingFtTab })))
+const SalesTab = lazyPage(() => import('../features/reports/SalesTab').then((m) => ({ default: m.SalesTab })))
+const SalesByEmployeeTab = lazyPage(() => import('../features/reports/SalesByEmployeeTab').then((m) => ({ default: m.SalesByEmployeeTab })))
+const SuspiciousTab = lazyPage(() => import('../features/reports/SuspiciousTab').then((m) => ({ default: m.SuspiciousTab })))
 
 export default function Reports({ section }: { section: ReportSection }) {
   const { month, from, to, isFullMonth } = useDateRange()
@@ -47,6 +52,7 @@ export default function Reports({ section }: { section: ReportSection }) {
         <TabsList className="mb-4 print:hidden">
           {visibleTabs(section, role === 'admin').map((t) => <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>)}
         </TabsList>
+        <Suspense fallback={<PageSkeleton />}>
         <TabsContent value="employee-performance"><ErrorBoundary label="employee-performance report" resetKey={tab}><PeriodBanner className="mb-3" /><EmployeePerformanceTab {...shared} /></ErrorBoundary></TabsContent>
         <TabsContent value="call-rate"><ErrorBoundary label="call-rate report" resetKey={tab}><PeriodBanner monthly className="mb-3" /><CallRateTab {...shared} /></ErrorBoundary></TabsContent>
         <TabsContent value="visits-statistics"><ErrorBoundary label="visits-statistics report" resetKey={tab}><PeriodBanner className="mb-3" /><VisitsStatisticsTab {...shared} /></ErrorBoundary></TabsContent>
@@ -64,6 +70,7 @@ export default function Reports({ section }: { section: ReportSection }) {
         {role === 'admin' && <TabsContent value="sales-by-employee"><ErrorBoundary label="sales-by-employee report" resetKey={tab}><SalesByEmployeeTab lines={lines.data ?? []} /></ErrorBoundary></TabsContent>}
         <TabsContent value="speciality-roi"><ErrorBoundary label="speciality-roi report" resetKey={tab}><SpecialityRoiTab /></ErrorBoundary></TabsContent>
         {role === 'admin' && <TabsContent value="suspicious"><ErrorBoundary label="suspicious-cases report" resetKey={tab}><SuspiciousTab /></ErrorBoundary></TabsContent>}
+        </Suspense>
       </Tabs>
     </div>
   )

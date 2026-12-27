@@ -5,7 +5,7 @@ import { AlertTriangle } from 'lucide-react'
 import { downloadCsv } from '../../lib/csv'
 import { downloadXlsx } from '../../lib/xlsxExport'
 import { fetchWorkingDays } from '../../lib/api/kpi'
-import { fetchVisitMonths } from '../../lib/api/visits'
+import { fetchVisitMonth } from '../../lib/api/visits'
 import { fetchCallRateExtras, fetchCallRateReport, fetchRepTargets } from '../../lib/api/reports'
 import { cn } from '../../lib/utils'
 import { useAsync } from '../dashboard/useAsync'
@@ -43,7 +43,7 @@ export function CallRateTab({ month, lines, filters, onFilters }: {
   const data = useAsync(`report:callrate:${month}`, () => fetchCallRateReport(month))
   const targets = useAsync(`report:targets:${month}`, () => fetchRepTargets(month))
   const extras = useAsync(`report:callextras:${month}`, () => fetchCallRateExtras(month))
-  const visitMonths = useAsync('visits:months', fetchVisitMonths)
+  const visitMonth = useAsync(`visits:month:${month}`, () => fetchVisitMonth(month))
   const working = useAsync(`wd:${month}`, () => fetchWorkingDays(month))
   const [mode, setMode] = useState<ViewMode>('both')
   const [showMissing, setShowMissing] = useState(false)
@@ -60,7 +60,7 @@ export function CallRateTab({ month, lines, filters, onFilters }: {
 
   const cols = useMemo(() => buildCols(mode, showMissing, hidden, targets.data ?? null), [mode, showMissing, hidden, targets.data])
 
-  const visitDays = visitMonths.data?.find((m) => m.month === month)?.days ?? 0
+  const visitDays = visitMonth.data?.days ?? 0
   const partial = !!all && all.length > 0 && working.data != null && visitDays < working.data
 
   // The Excel / CSV has its own fixed columns (not the screen layout) and follows the selected shift.

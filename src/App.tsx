@@ -1,35 +1,19 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { LogOut, ShieldAlert } from 'lucide-react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { MonthProvider } from './context/MonthContext'
 import { DateRangeProvider } from './context/DateRangeContext'
 import { missingEnv } from './lib/supabase'
+import { lazyPage } from './lib/lazyPage'
 import { ALL_NAV } from './lib/nav'
 import Layout from './components/Layout'
 import { Button } from './components/ui/button'
-import { Skeleton } from './components/ui/misc'
+import { PageSkeleton } from './components/app/PageSkeleton'
 import { EmptyState } from './components/app/states'
 import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
 import Placeholder from './pages/Placeholder'
-import Settings from './pages/Settings'
-import Org from './pages/Org'
-import Personnel from './pages/Personnel'
-import Targets from './pages/Targets'
-import Calendar from './pages/Calendar'
-import Uploads from './pages/Uploads'
-import DataQuality from './pages/DataQuality'
-import Reports from './pages/Reports'
 import { legacyReportsTarget } from './features/reports/sections'
-import ListStrategy from './pages/ListStrategy'
-import AccountLookup from './pages/AccountLookup'
-import ListCleaning from './pages/ListCleaning'
-import Profile from './pages/Profile'
-import DailyReporting from './pages/DailyReporting'
-import MonthlyPlan from './pages/MonthlyPlan'
-import Prices from './pages/Prices'
-import Portal from './pages/Portal'
 
 const BUILT = new Set(['/', '/settings', '/org', '/personnel', '/targets', '/calendar', '/uploads', '/data-quality', '/reports/visits', '/reports/sales', '/reports/coaching', '/list-strategy', '/360', '/daily-reporting', '/monthly-plan', '/list-cleaning', '/account-lookup', '/prices', '/portal'])
 
@@ -39,23 +23,31 @@ function LegacyReports() {
   return <Navigate to={legacyReportsTarget(search)} replace />
 }
 
-const Design = lazy(() => import('./pages/Design'))
+// Each page is its own file, downloaded when it is first opened.
+const Dashboard = lazyPage(() => import('./pages/Dashboard'))
+const Settings = lazyPage(() => import('./pages/Settings'))
+const Org = lazyPage(() => import('./pages/Org'))
+const Personnel = lazyPage(() => import('./pages/Personnel'))
+const Targets = lazyPage(() => import('./pages/Targets'))
+const Calendar = lazyPage(() => import('./pages/Calendar'))
+const Uploads = lazyPage(() => import('./pages/Uploads'))
+const DataQuality = lazyPage(() => import('./pages/DataQuality'))
+const Reports = lazyPage(() => import('./pages/Reports'))
+const ListStrategy = lazyPage(() => import('./pages/ListStrategy'))
+const AccountLookup = lazyPage(() => import('./pages/AccountLookup'))
+const ListCleaning = lazyPage(() => import('./pages/ListCleaning'))
+const Profile = lazyPage(() => import('./pages/Profile'))
+const DailyReporting = lazyPage(() => import('./pages/DailyReporting'))
+const MonthlyPlan = lazyPage(() => import('./pages/MonthlyPlan'))
+const Prices = lazyPage(() => import('./pages/Prices'))
+const Portal = lazyPage(() => import('./pages/Portal'))
+const Design = lazyPage(() => import('./pages/Design'))
 
 function FullScreenCard({ children }: { children: React.ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="w-full max-w-md rounded-card border bg-card shadow-sm">{children}</div>
     </main>
-  )
-}
-
-function PageSkeleton() {
-  return (
-    <div className="space-y-4" aria-busy="true" aria-label="Loading">
-      <Skeleton className="h-7 w-48" />
-      <Skeleton className="h-4 w-72" />
-      <Skeleton className="h-40 w-full" />
-    </div>
   )
 }
 
@@ -116,7 +108,7 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/portal" element={<Portal />} />
+          <Route path="/portal" element={<Suspense fallback={<div className="p-8"><PageSkeleton /></div>}><Portal /></Suspense>} />
           <Route element={<Guarded />}>
             <Route index element={<Dashboard />} />
             {ALL_NAV.filter((n) => !BUILT.has(n.to)).map((n) => (
@@ -140,14 +132,7 @@ export default function App() {
             <Route path="360" element={<Profile />} />
             <Route path="daily-reporting" element={<DailyReporting />} />
             <Route path="monthly-plan" element={<MonthlyPlan />} />
-            <Route
-              path="design"
-              element={
-                <Suspense fallback={<PageSkeleton />}>
-                  <Design />
-                </Suspense>
-              }
-            />
+            <Route path="design" element={<Design />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
