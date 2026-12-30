@@ -12,6 +12,7 @@
     "test:list": "node scripts/listUpload.test.mjs",
     "test:visits-stats": "node scripts/visitsStats.test.mjs",
     "test:ft-coaching": "node --test scripts/ftCoaching.test.mjs",
+    "test:rep-pull": "node scripts/repPull.test.mjs",
     "test:crm-plan": "node scripts/crmPlan.test.mjs && node scripts/coachingCrm.test.mjs",
     "test:list-cleaning": "node scripts/listCleaning.test.mjs",
     "test:account-lookup": "node scripts/accountLookup.test.mjs",

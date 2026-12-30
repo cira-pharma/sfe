@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CloudDownload, Loader2 } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
 import { Input, Progress } from '../../../components/ui/misc'
+import { rpc } from '../../../lib/api/core'
 import { addDaysIso, todayIso } from '../../../lib/norm'
 import { CRM_LINES, validRange } from './crmPlan'
 import { fetchCrmIds, type IdsOutcome } from './crmIds'
@@ -12,6 +13,11 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
   const [lines, setLines] = useState<number[]>([1, 2, 3])
   const [from, setFrom] = useState(addDaysIso(todayIso(), -7))
   const [to, setTo] = useState(addDaysIso(todayIso(), -1))
+  // start where the last upload ended, so that everything the reps pulled since then is replaced
+  const touched = useRef(false)
+  useEffect(() => {
+    rpc<string>('sfe_pull_from').then((d) => { if (!touched.current && d <= addDaysIso(todayIso(), -1)) setFrom(d) }).catch(() => undefined)
+  }, [])
   const [withGps, setWithGps] = useState(true)
   const [gpsOnly, setGpsOnly] = useState(false)
   const [withInactive, setWithInactive] = useState(true)
@@ -74,7 +80,7 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
             </label>
           ))}
         </fieldset>
-        <label className="text-xs">From <Input type="date" value={from} disabled={busy} onChange={(e) => setFrom(e.target.value)} className="mt-1 w-40" /></label>
+        <label className="text-xs">From <Input type="date" value={from} disabled={busy} onChange={(e) => { touched.current = true; setFrom(e.target.value) }} className="mt-1 w-40" /></label>
         <label className="text-xs">To <Input type="date" value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} className="mt-1 w-40" /></label>
         <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={withGps || gpsOnly} disabled={busy || gpsOnly} onChange={(e) => setWithGps(e.target.checked)} /> Include GPS</label>
         <label className="flex items-center gap-1.5 text-sm" title="Only the GPS reports: adds coordinates to visits that are already loaded (clinics and pharmacies), without touching the visits"><input type="checkbox" checked={gpsOnly} disabled={busy} onChange={(e) => setGpsOnly(e.target.checked)} /> GPS only</label>

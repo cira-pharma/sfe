@@ -8,6 +8,7 @@ import { generatePlan } from '../planner/engine'
 import { checkMove, dayLabel, editContext, isNewWeekday, itemsFromResult, itemsFromRows, kpiOf, rowsOf, summaryOf, syncItems, systemKpi, type EditItem } from '../planner/editPlan'
 import PlanCalendar from './PlanCalendar'
 import { KpiBand, SaveResult } from './PlanKpis'
+import PullVisits from './PullVisits'
 import { openPlanner, saveRepPlan, setDayOff, type PlannerOpen } from './plannerApi'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')
@@ -107,7 +108,16 @@ export default function PlannerTab() {
     } catch (e) { toast.error(errText(e)) } finally { setBusy(false) }
   }
 
+  /** After a pull: the new visits are locked in the plan and the changes he did not save yet stay. */
+  const pulled = async () => {
+    const d = await openPlanner(month)
+    setData(d); setPast([])
+    setItems((cur) => (cur ? syncItems(editContext(d.inputs), cur) : cur))
+    if (items) setDirty(true)
+  }
+
   const head = (
+    <>
     <div className="flex flex-wrap items-center gap-2">
       <h1 className="mr-auto text-2xl font-bold tracking-tight">{monthName(month)} plan</h1>
       <select aria-label="Month" className="h-11 rounded-control border bg-card px-3 text-sm" value={month} disabled={busy} onChange={(e) => { if (leave()) setMonth(e.target.value) }}>
@@ -124,6 +134,8 @@ export default function PlannerTab() {
       )}
       {locked && <span className="inline-flex h-11 items-center gap-1.5 rounded-control bg-success-soft px-3 text-sm font-medium text-success"><Lock className="h-4 w-4" aria-hidden /> Approved</span>}
     </div>
+    <PullVisits busy={busy} onBusy={setBusy} onDone={pulled} />
+    </>
   )
   if (error) return <>{head}<Card className="space-y-3 p-6"><p role="alert">The plan could not be opened. {error}</p><Button onClick={() => void load(month)}>Try again</Button></Card></>
   if (!data || !ctx) return <>{head}<Loader2 className="mx-auto h-6 w-6 animate-spin" aria-label="Loading your plan" /></>

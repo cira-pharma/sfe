@@ -1,7 +1,10 @@
-// Edge Function `crm-pull`: a READ-ONLY, admin-only proxy that fetches CRM report HTML for the Hub.
+// Edge Function `crm-pull`: reads CRM reports for the Hub. Two callers:
+//   * an administrator: a proxy that returns the report HTML (everything below except `self`)
+//   * a rep: { self: true } pulls ONLY his own visits and leaves and writes them to the database here (SQL 139). Who he is and his dates
+//     come from his login through portal_pull_begin(); nothing else in his request is read.
 // It logs in to PulpoPharma with the secrets CRM_USER / CRM_PASS (CRM_ATYPE, CRM_BASE_URL optional), reads the requested
 // reports one at a time (PHP locks the session), logs out, and returns the HTML. The browser parses it with the same code
-// as a manual upload. Nothing is written to the CRM; nothing is stored here; credentials never leave this function.
+// as a manual upload. Nothing is written to the CRM; credentials never leave this function.
 //
 // Request  (POST, JSON): { jobs: [{ kind: 'visits' | 'gps' | 'leaves' | 'sales' | 'sop', team: 1 | 3 | 4 (9 for sop), sop?: 1 | 2 | 3, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }], start?: 0 }
 //   ('sales' = the Sales Analysis report of the month of `from`: every product, Units + Values, by Territory)
@@ -9,6 +12,8 @@
 //   employee list); with `emps` it answers { coaching: [{ emp, ok, html?, error? }], next } (Performance Summary report, one per employee).
 // Response (JSON): { results: [{ i, ok, html?, bytes?, seconds?, error? }], next: number | null }  (next = index to resume at)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { CRM_LINES } from '../../../src/features/uploads/visits/crmPlan.ts'
+import { employeeId, ownGps, ownLeaves, ownVisits } from '../../../src/features/uploads/visits/repPull.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -192,6 +197,60 @@ export function parseDetail(html: string): { account_id: string | null; doctor_i
   return { account_id: num('Account'), doctor_id: num('Doctor'), visit_time: vt }
 }
 
+function crmFromEnv(): Crm {
+  const user = Deno.env.get('CRM_USER'); const pass = Deno.env.get('CRM_PASS')
+  if (!user || !pass) throw new Error('CRM_USER / CRM_PASS secrets are not set on the Edge Function.')
+  const base = (Deno.env.get('CRM_BASE_URL') ?? 'https://pulpo-cira.cloud/2026/crm/').trim()
+  return new Crm(new URL(base.endsWith('/') ? base : `${base}/`), user, pass, Deno.env.get('CRM_ATYPE') ?? 'admin')
+}
+
+const SELF_IDS_BUDGET_MS = 70_000 // stop reading visit ids after this; the visits left keep "pending" until the next pull
+interface Pull { id: number; name: string; line: number; from: string; to: string; leaves_from: string; leaves_to: string }
+
+/** A rep's own pull. `sb` carries his login: the database decides who he is, his dates and whether he may pull now. */
+// deno-lint-ignore no-explicit-any
+async function selfPull(sb: any): Promise<Response> {
+  const t0 = Date.now()
+  const { data, error } = await sb.rpc('portal_pull_begin')
+  if (error) return json({ error: error.message }, 409)
+  const pull = data as Pull
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+  const call = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
+    const r = await db.rpc(fn, args)
+    if (r.error) throw new Error(r.error.message)
+    return r.data as T
+  }
+  let crm: Crm | null = null
+  try {
+    const team = CRM_LINES.find((l) => l.line === pull.line)?.team
+    if (!team) throw new Error('Your line is not in the CRM. Contact SFE Team.')
+    crm = crmFromEnv()
+    await crm.login()
+    const emp = String(employeeId(await crm.teamEmployees(team), pull.name))
+    const dates = { team, from: pull.from, to: pull.to }
+    const visits = ownVisits(await crm.report({ kind: 'visits', ...dates }, emp), pull.name)
+    // GPS and leaves: when one can't be read the visits still load, and what is already in the database stays
+    let gps: unknown[] = []
+    if (visits.length > 0) try { gps = ownGps(await crm.report({ kind: 'gps', ...dates }, emp), visits) } catch (e) { console.error('gps', e) }
+    let leaves: unknown[] | null = null
+    try { leaves = ownLeaves(await crm.report({ kind: 'leaves', team, from: pull.leaves_from, to: pull.leaves_to }, emp), pull.name) } catch (e) { console.error('leaves', e) }
+
+    const pending = await call<number[] | null>('rep_pull_load', { p_pull: pull.id, p_visits: visits, p_gps: gps, p_leaves: leaves })
+    const ids: unknown[] = []
+    for (const id of pending ?? []) {
+      if (Date.now() - t0 > SELF_IDS_BUDGET_MS) break
+      try { const d = await crm.detail(id); if (d.account_id && d.doctor_id) ids.push({ visit_id: d.id, account_id: d.account_id, doctor_id: d.doctor_id, visit_time: d.visit_time }) } catch (e) { console.error('detail', id, e) }
+    }
+    return json({ pull: await call('rep_pull_finish', { p_pull: pull.id, p_ids: ids }) })
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'The pull failed'
+    await db.rpc('rep_pull_fail', { p_pull: pull.id, p_error: msg })
+    return json({ error: msg }, 502)
+  } finally {
+    await crm?.logout()
+  }
+}
+
 /** True when the report has at least one data row. */
 const hasRows = (html: string) => /<tr\s+align=['"]center['"]\s+valign=['"]top['"]/i.test(html)
 
@@ -199,15 +258,17 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
 
-  // 1. caller must be a signed-in Hub administrator (assert_admin raises otherwise)
   const auth = req.headers.get('Authorization') ?? ''
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } })
+  let body: { self?: boolean; jobs?: Job[]; ids?: number[]; coaching?: CoachingReq; employees?: { team: number }; start?: number }
+  try { body = await req.json() } catch { return json({ error: 'Invalid JSON' }, 400) }
+
+  // 1. a rep may only pull his own data; everything else needs a signed-in Hub administrator (assert_admin raises otherwise)
+  if (body.self === true) return await selfPull(sb)
   const { error: adminErr } = await sb.rpc('assert_admin')
   if (adminErr) return json({ error: 'Administrators only.' }, 403)
 
   // 2. validate the request
-  let body: { jobs?: Job[]; ids?: number[]; coaching?: CoachingReq; employees?: { team: number }; start?: number }
-  try { body = await req.json() } catch { return json({ error: 'Invalid JSON' }, 400) }
   const jobs = body.jobs ?? []
   const ids = body.ids ?? []
   const start = Math.max(0, Number(body.start ?? 0) | 0)
@@ -228,10 +289,8 @@ Deno.serve(async (req) => {
     }
   }
 
-  const user = Deno.env.get('CRM_USER'); const pass = Deno.env.get('CRM_PASS')
-  if (!user || !pass) return json({ error: 'CRM_USER / CRM_PASS secrets are not set on the Edge Function.' }, 500)
-  const base = (Deno.env.get('CRM_BASE_URL') ?? 'https://pulpo-cira.cloud/2026/crm/').trim()
-  const crm = new Crm(new URL(base.endsWith('/') ? base : `${base}/`), user, pass, Deno.env.get('CRM_ATYPE') ?? 'admin')
+  let crm: Crm
+  try { crm = crmFromEnv() } catch (e) { return json({ error: (e as Error).message }, 500) }
 
   const t0 = Date.now()
   const results: { i: number; ok: boolean; html?: string; bytes?: number; seconds?: number; error?: string }[] = []

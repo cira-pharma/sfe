@@ -42,6 +42,7 @@ export async function fetchBatches(page: number, size: number): Promise<{ rows: 
   const { data, count, error } = await supabase
     .from('upload_batches')
     .select('id,kind,file_name,months,rows_total,rows_loaded,rows_rejected,status,created_by,created_at', { count: 'exact' })
+    .is('rep_id', null) // the reps' own pulls (SQL 139) are not uploads of the SFE Team
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .range(page * size, page * size + size - 1)

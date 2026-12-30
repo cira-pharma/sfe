@@ -2,6 +2,7 @@ import { supabase } from '../../lib/supabase'
 import { parsePlannerInputs } from '../../lib/api/planner'
 import type { PlanKpi, PlannerInput, PlanRow, PlanSummary } from '../planner/engine'
 import type { EditItem } from '../planner/editPlan'
+import { invokeCrm } from '../uploads/visits/crmPull'
 
 export interface SavedRepPlan { status: 'draft' | 'approved'; saved_at: string; items: EditItem[] | null; rows: { doctor_id: number; day: string }[] }
 export interface PlannerOpen { inputs: PlannerInput; daysOff: string[]; closedDoctors: number[]; plan: SavedRepPlan | null }
@@ -24,3 +25,10 @@ export const setDayOff = (day: string, off: boolean) => rpc<void>('portal_planne
 /** Returns the expected KPIs as the server counted them. */
 export const saveRepPlan = (month: string, items: (EditItem & { new_weekday: boolean })[], system: PlanKpi, summary: PlanSummary, rows: PlanRow[]) =>
   rpc<PlanKpi>('portal_planner_save', { p_month: month, p_items: items, p_system_kpi: system, p_summary: summary, p_rows: rows })
+
+export interface PullStatus { max: number; left: number; last_at: string | null; from: string }
+/** `leaves` is null when the CRM did not give the leaves: the ones already on the system stay. */
+export interface PullDone { visits: number; leaves: number | null; from: string; to: string }
+export const pullStatus = () => rpc<PullStatus>('portal_pull_status')
+/** Pulls the signed-in rep's own visits and leaves from the CRM (SQL 139); the server knows who he is and which dates. */
+export const pullMyVisits = async () => (await invokeCrm<{ pull: PullDone }>({ self: true })).pull
