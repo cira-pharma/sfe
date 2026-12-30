@@ -67,16 +67,20 @@ revoke all on function sfe_upload_running() from public, anon, authenticated;
 
 /** First day that is not complete in the SFE Team's uploads: the day after the last one, or that day itself when it was uploaded before it ended. */
 create or replace function visits_next_from(p_line smallint default null) returns date
-language sql stable security definer set search_path = public as $$
-  select coalesce(min(x.d), date_trunc('month', now() at time zone 'Africa/Cairo')::date)
-    from (select id from lines where id in (1, 2, 3) and (p_line is null or id = p_line)) l
-    cross join lateral (
-      select case when v.visit_date < (b.created_at at time zone 'Africa/Cairo')::date then v.visit_date + 1 else v.visit_date end as d
+language plpgsql stable security definer set search_path = public as $$
+declare v_today date := (now() at time zone 'Africa/Cairo')::date; l smallint; d date; v_up date; v_out date;
+begin
+  foreach l in array case when p_line is null then array[1, 2, 3]::smallint[] else array[p_line] end loop
+    for i in 0..92 loop   -- day by day from today: the last upload is a few days back, so only a few days are read
+      d := v_today - i;
+      select (max(b.created_at) at time zone 'Africa/Cairo')::date into v_up
         from visits v join upload_batches b on b.id = v.batch_id
-       where b.rep_id is null and v.visit_date > (now() at time zone 'Africa/Cairo')::date - 92
-         and split_part(v.crm_id, '/', 2) = l.id::text
-       order by v.visit_date desc, b.created_at desc limit 1) x
-$$;
+       where v.visit_date = d and b.rep_id is null and split_part(v.crm_id, '/', 2) = l::text;
+      if v_up is not null then v_out := least(v_out, case when d < v_up then d + 1 else d end); exit; end if;
+    end loop;
+  end loop;
+  return coalesce(v_out, date_trunc('month', v_today)::date);
+end $$;
 revoke all on function visits_next_from(smallint) from public, anon, authenticated;
 
 /** For the "Pull from CRM" panel: the start date that covers everything the reps pulled since the last upload. */
@@ -278,8 +282,8 @@ begin
     values ('visits', 'Pulled by ' || v_name, p.user_id, p.rep_id, jsonb_array_length(p_visits), v_months) returning id into v_batch;
   if jsonb_array_length(p_visits) > 0 then
     r := load_visits_raw_chunk(v_batch, v_line, p_visits);
-    if exists (select 1 from visits where batch_id = v_batch and rep_id is not null and rep_id <> p.rep_id) then raise exception 'The CRM returned the visits of another rep'; end if;
-    delete from visits where batch_id = v_batch and rep_id is null;   -- the managers' side of a Double comes with the SFE Team's upload
+    if exists (select 1 from visits where batch_id = v_batch and crm_id is not null and rep_id is not null and rep_id <> p.rep_id) then raise exception 'The CRM returned the visits of another rep'; end if;
+    delete from visits where batch_id = v_batch and crm_id is not null and rep_id is null;   -- the managers' side of a Double comes with the SFE Team's upload
     update upload_batches set rows_loaded = (r->>'loaded')::int, rows_rejected = (r->>'rejected_count')::int where id = v_batch;
     if jsonb_array_length(coalesce(p_gps, '[]')) > 0 then perform load_visits_gps_chunk(p_gps); end if;
   end if;
@@ -302,10 +306,10 @@ begin
   -- his earlier pulls that were replaced completely
   update upload_batches b set status = 'replaced'
    where b.rep_id = p.rep_id and b.status = 'loaded' and b.id <> v_batch and b.id is distinct from v_lb
-     and not exists (select 1 from visits v where v.batch_id = b.id) and not exists (select 1 from leaves l where l.batch_id = b.id);
+     and not exists (select 1 from visits v where v.batch_id = b.id and v.crm_id is not null) and not exists (select 1 from leaves l where l.batch_id = b.id);
 
   perform rep_pull_refresh(p.rep_id, v_line, p.from_day, p.to_day);
-  update rep_pulls set batch_id = v_batch, leaves = v_leaves, visits = (select count(*) from visits where batch_id = v_batch) where id = p_pull;
+  update rep_pulls set batch_id = v_batch, leaves = v_leaves, visits = (select count(*) from visits where batch_id = v_batch and crm_id is not null) where id = p_pull;
 
   select coalesce(array_agg(distinct split_part(v.crm_id, '/', 1)::bigint), '{}') into v_ids
     from visits v
